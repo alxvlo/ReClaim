@@ -1,4 +1,4 @@
-package edu.uap.reclaim.web.servlet;
+package asia.uap.reclaim.controller;
 
 import java.io.IOException;
 import javax.servlet.annotation.WebServlet;

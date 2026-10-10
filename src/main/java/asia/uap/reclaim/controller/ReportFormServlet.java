@@ -1,9 +1,9 @@
-package edu.uap.reclaim.web.servlet;
+package asia.uap.reclaim.controller;
 
-import edu.uap.reclaim.dao.ItemReportDAO;
-import edu.uap.reclaim.model.ItemReport;
-import edu.uap.reclaim.model.ReportType;
-import edu.uap.reclaim.model.SessionUser;
+import asia.uap.reclaim.dao.ItemReportDAO;
+import asia.uap.reclaim.model.ItemReport;
+import asia.uap.reclaim.model.ReportType;
+import asia.uap.reclaim.model.SessionUser;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -76,6 +76,6 @@ public class ReportFormServlet extends HttpServlet {
     private void showForm(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         req.setAttribute("categories", CATEGORIES);
         req.setAttribute("today", LocalDate.now().toString());
-        req.getRequestDispatcher("/WEB-INF/views/report-form.jsp").forward(req, resp);
+        req.getRequestDispatcher("/WEB-INF/pages/report_form.jsp").forward(req, resp);
     }
 }

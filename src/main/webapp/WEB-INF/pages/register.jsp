@@ -1,7 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <c:set var="title" value="Register"/>
-<%@ include file="layout/header.jspf" %>
+<%@ include file="../includes/header.jsp" %>
 <div class="row justify-content-center">
     <div class="col-md-5">
         <h1 class="h3 mb-3">Create an account</h1>
@@ -28,4 +28,4 @@
         <p class="mt-3">Already registered? <a href="${pageContext.request.contextPath}/login">Log in</a></p>
     </div>
 </div>
-<%@ include file="layout/footer.jspf" %>
+<%@ include file="../includes/footer.jsp" %>

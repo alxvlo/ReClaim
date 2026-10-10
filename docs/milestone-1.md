@@ -9,7 +9,7 @@ cookies as data storage. Submit your war file and your source code export and re
 | :---- | :---- |
 | Storage | In-memory DAOs in application scope (lost on restart) + login in `HttpSession`. MySQL comes in M2: only DAO method bodies change. |
 | Scope | Core flow only: register / login / logout, file a lost or found report, board with keyword search + type filter, item view. |
-| Project | Aligned with `DEVELOPMENT-GUIDE.md`: package `edu.uap.reclaim`, `javax.servlet` 4.0 + JSTL 1.2, Tomcat 9. |
+| Project | Package `asia.uap.reclaim` (follows the course sample projects and RateMyProfessor; `DEVELOPMENT-GUIDE.md` updated to match), `javax.servlet` 4.0 + JSTL 1.2, Tomcat 9. |
 | Styling | Bootstrap 5 via CDN. |
 | Layers | Servlet → DAO for M1 (no service layer yet; no business rules beyond validation). |
 | Deferred | Edit/delete own report, My Reports, claims, staff/admin, role filter, CSRF, activity log, Smart Match. |
@@ -29,7 +29,7 @@ Written before implementation. Checked by `scripts/smoke-m1.ps1` against a runni
 9. `GET /app/items/view?id=<new id>` → 200 with the description. An unknown id → 404.
 10. A description containing `<script>alert(1)</script>` renders escaped (`&lt;script&gt;`).
 11. `POST /logout`, then `GET /app/board` → 302 to `/login`.
-12. JSPs live only under `WEB-INF/views`. `GET /WEB-INF/views/board.jsp` → 404.
+12. JSPs live only under `WEB-INF/pages`. `GET /WEB-INF/pages/board.jsp` → 404.
 13. No scriptlets: no `<%` other than `<%@` directives in any JSP.
 
 Unchecked by the script: visual layout, behaviour inside NetBeans' own deploy.

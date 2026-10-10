@@ -1,4 +1,4 @@
-package edu.uap.reclaim.model;
+package asia.uap.reclaim.model;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;

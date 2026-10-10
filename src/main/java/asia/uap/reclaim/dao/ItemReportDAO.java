@@ -1,7 +1,7 @@
-package edu.uap.reclaim.dao;
+package asia.uap.reclaim.dao;
 
-import edu.uap.reclaim.model.ItemReport;
-import edu.uap.reclaim.model.ReportType;
+import asia.uap.reclaim.model.ItemReport;
+import asia.uap.reclaim.model.ReportType;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;

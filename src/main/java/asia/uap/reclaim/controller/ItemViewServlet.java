@@ -1,7 +1,7 @@
-package edu.uap.reclaim.web.servlet;
+package asia.uap.reclaim.controller;
 
-import edu.uap.reclaim.dao.ItemReportDAO;
-import edu.uap.reclaim.model.ItemReport;
+import asia.uap.reclaim.dao.ItemReportDAO;
+import asia.uap.reclaim.model.ItemReport;
 import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -26,6 +26,6 @@ public class ItemViewServlet extends HttpServlet {
             return;
         }
         req.setAttribute("item", item);
-        req.getRequestDispatcher("/WEB-INF/views/item.jsp").forward(req, resp);
+        req.getRequestDispatcher("/WEB-INF/pages/item.jsp").forward(req, resp);
     }
 }

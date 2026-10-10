@@ -84,12 +84,12 @@ $r = Req $a GET "/app/board"
 Check "11 board after logout redirects to login" ($r.Code -eq 302 -and $r.Location -match "/ReClaim/login") "got $($r.Code) $($r.Location)"
 
 # 12. JSPs not directly reachable
-$r = Req $a GET "/WEB-INF/views/board.jsp"
+$r = Req $a GET "/WEB-INF/pages/board.jsp"
 Check "12 WEB-INF JSP not reachable" ($r.Code -eq 404) "got $($r.Code)"
 
 # 13. No scriptlets (directives <%@ and comments <%-- allowed)
 $webapp = Join-Path $PSScriptRoot "..\src\main\webapp"
-$hits = Get-ChildItem $webapp -Recurse -Include *.jsp, *.jspf | Select-String -Pattern '<%(?![@-])'
+$hits = Get-ChildItem $webapp -Recurse -Include *.jsp | Select-String -Pattern '<%(?![@-])'
 Check "13 no scriptlets in JSPs" (-not $hits) (($hits | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ", ")
 
 Write-Host ""

@@ -1,4 +1,4 @@
-package edu.uap.reclaim.model;
+package asia.uap.reclaim.model;
 
 /** What the session keeps about the logged-in user: never the password hash. */
 public class SessionUser implements java.io.Serializable {

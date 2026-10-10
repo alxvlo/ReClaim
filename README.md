@@ -13,7 +13,7 @@ the AI Smart Match feature come in Milestone 2 and the final submission
 - File a **lost** or **found** report: item name, category, description, location, date.
 - Board: every report, newest first, with keyword search (name, description, location) and a Lost/Found filter.
 - Item detail page.
-- Every page under `/app/*` requires login. JSPs live in `WEB-INF/views`, so you can only reach them through a servlet.
+- Every page under `/app/*` requires login. JSPs live in `WEB-INF/pages`, so you can only reach them through a servlet.
 
 ## Data storage
 
@@ -47,13 +47,15 @@ JSP + JSTL 1.2 + EL (no scriptlets), Servlets 4.0 (`javax.servlet`), Bootstrap 5
 ## Project layout
 
 ```
-src/main/java/edu/uap/reclaim/
+src/main/java/asia/uap/reclaim/
   model/        User, SessionUser, ItemReport, ReportType
   dao/          UserDAO, ItemReportDAO (in-memory for M1)
   util/         Passwords (PBKDF2)
-  web/          AppContextListener (seeds data), AuthFilter (UTF-8 + login check)
-  web/servlet/  Login, Register, Logout, Board, ReportForm, ItemView
-src/main/webapp/WEB-INF/views/   login, register, board, report-form, item, layout/header+footer
+  filter/       AuthFilter (UTF-8 + login check)
+  listener/     AppContextListener (seeds data)
+  controller/   Login, Register, Logout, Board, ReportForm, ItemView servlets
+src/main/webapp/WEB-INF/pages/      login, register, board, report_form, item
+src/main/webapp/WEB-INF/includes/   header, footer
 scripts/smoke-m1.ps1             acceptance check against a running Tomcat
 ```
 

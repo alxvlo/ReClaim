@@ -1,7 +1,7 @@
-package edu.uap.reclaim.web.servlet;
+package asia.uap.reclaim.controller;
 
-import edu.uap.reclaim.dao.ItemReportDAO;
-import edu.uap.reclaim.model.ReportType;
+import asia.uap.reclaim.dao.ItemReportDAO;
+import asia.uap.reclaim.model.ReportType;
 import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -21,7 +21,7 @@ public class BoardServlet extends HttpServlet {
         req.setAttribute("reports", reports.search(q, type));
         req.setAttribute("q", q);
         req.setAttribute("type", type);
-        req.getRequestDispatcher("/WEB-INF/views/board.jsp").forward(req, resp);
+        req.getRequestDispatcher("/WEB-INF/pages/board.jsp").forward(req, resp);
     }
 
     static ReportType parseType(String s) {

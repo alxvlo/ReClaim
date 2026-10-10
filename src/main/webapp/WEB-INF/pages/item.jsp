@@ -1,7 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <c:set var="title" value="${item.itemName}"/>
-<%@ include file="layout/header.jspf" %>
+<%@ include file="../includes/header.jsp" %>
 <p><a href="${pageContext.request.contextPath}/app/board">&larr; Back to board</a></p>
 <div class="card">
     <div class="card-body">
@@ -20,4 +20,4 @@
         </dl>
     </div>
 </div>
-<%@ include file="layout/footer.jspf" %>
+<%@ include file="../includes/footer.jsp" %>

@@ -1,6 +1,6 @@
-package edu.uap.reclaim.dao;
+package asia.uap.reclaim.dao;
 
-import edu.uap.reclaim.model.User;
+import asia.uap.reclaim.model.User;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;

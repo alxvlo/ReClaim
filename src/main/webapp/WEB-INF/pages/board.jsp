@@ -1,7 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <c:set var="title" value="Board"/>
-<%@ include file="layout/header.jspf" %>
+<%@ include file="../includes/header.jsp" %>
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">Lost &amp; Found Board</h1>
     <a class="btn btn-primary" href="${pageContext.request.contextPath}/app/reports/new">Report an item</a>
@@ -51,4 +51,4 @@
         </div>
     </c:otherwise>
 </c:choose>
-<%@ include file="layout/footer.jspf" %>
+<%@ include file="../includes/footer.jsp" %>

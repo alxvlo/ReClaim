@@ -1,8 +1,8 @@
-package edu.uap.reclaim.web.servlet;
+package asia.uap.reclaim.controller;
 
-import edu.uap.reclaim.dao.UserDAO;
-import edu.uap.reclaim.model.User;
-import edu.uap.reclaim.util.Passwords;
+import asia.uap.reclaim.dao.UserDAO;
+import asia.uap.reclaim.model.User;
+import asia.uap.reclaim.util.Passwords;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +20,7 @@ public class RegisterServlet extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        req.getRequestDispatcher("/WEB-INF/views/register.jsp").forward(req, resp);
+        req.getRequestDispatcher("/WEB-INF/pages/register.jsp").forward(req, resp);
     }
 
     @Override
@@ -47,7 +47,7 @@ public class RegisterServlet extends HttpServlet {
             req.setAttribute("errors", errors);
             req.setAttribute("email", email);
             req.setAttribute("fullName", fullName);
-            req.getRequestDispatcher("/WEB-INF/views/register.jsp").forward(req, resp);
+            req.getRequestDispatcher("/WEB-INF/pages/register.jsp").forward(req, resp);
             return;
         }
         LoginServlet.logIn(req, user);

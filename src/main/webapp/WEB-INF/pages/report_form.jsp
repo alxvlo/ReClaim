@@ -1,7 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <c:set var="title" value="Report an item"/>
-<%@ include file="layout/header.jspf" %>
+<%@ include file="../includes/header.jsp" %>
 <div class="row justify-content-center">
     <div class="col-lg-7">
         <h1 class="h3 mb-3">Report an item</h1>
@@ -47,4 +47,4 @@
         </form>
     </div>
 </div>
-<%@ include file="layout/footer.jspf" %>
+<%@ include file="../includes/footer.jsp" %>

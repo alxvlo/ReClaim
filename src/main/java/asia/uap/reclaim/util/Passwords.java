@@ -1,4 +1,4 @@
-package edu.uap.reclaim.util;
+package asia.uap.reclaim.util;
 
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;

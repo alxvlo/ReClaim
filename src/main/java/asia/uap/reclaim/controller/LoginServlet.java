@@ -1,9 +1,9 @@
-package edu.uap.reclaim.web.servlet;
+package asia.uap.reclaim.controller;
 
-import edu.uap.reclaim.dao.UserDAO;
-import edu.uap.reclaim.model.SessionUser;
-import edu.uap.reclaim.model.User;
-import edu.uap.reclaim.util.Passwords;
+import asia.uap.reclaim.dao.UserDAO;
+import asia.uap.reclaim.model.SessionUser;
+import asia.uap.reclaim.model.User;
+import asia.uap.reclaim.util.Passwords;
 import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -20,7 +20,7 @@ public class LoginServlet extends HttpServlet {
             resp.sendRedirect(req.getContextPath() + "/app/board");
             return;
         }
-        req.getRequestDispatcher("/WEB-INF/views/login.jsp").forward(req, resp);
+        req.getRequestDispatcher("/WEB-INF/pages/login.jsp").forward(req, resp);
     }
 
     @Override
@@ -34,7 +34,7 @@ public class LoginServlet extends HttpServlet {
         if (user == null || password == null || !Passwords.verify(password, user.getPasswordHash())) {
             req.setAttribute("error", "Invalid email or password.");
             req.setAttribute("email", email);
-            req.getRequestDispatcher("/WEB-INF/views/login.jsp").forward(req, resp);
+            req.getRequestDispatcher("/WEB-INF/pages/login.jsp").forward(req, resp);
             return;
         }
         logIn(req, user);
