@@ -7,7 +7,7 @@
         <h1 class="h3 mb-3">Report an item</h1>
         <form method="post" action="${pageContext.request.contextPath}/app/reports/new" class="card card-body">
             <div class="mb-3">
-                <span class="form-label d-block">I…</span>
+                <span class="form-label d-block">I&hellip;</span>
                 <div class="btn-group" role="group">
                     <input type="radio" class="btn-check" name="type" id="typeLost" value="LOST" ${type != 'FOUND' ? 'checked' : ''}>
                     <label class="btn btn-outline-danger" for="typeLost">Lost something</label>
@@ -22,7 +22,7 @@
             <div class="mb-3">
                 <label for="category" class="form-label">Category</label>
                 <select class="form-select" id="category" name="category">
-                    <option value="">Choose…</option>
+                    <option value="">Choose&hellip;</option>
                     <c:forEach var="cat" items="${categories}">
                         <option value="<c:out value='${cat}'/>" ${cat == category ? 'selected' : ''}><c:out value="${cat}"/></option>
                     </c:forEach>

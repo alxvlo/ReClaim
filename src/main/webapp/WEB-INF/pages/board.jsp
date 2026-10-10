@@ -43,7 +43,7 @@
                             <p class="card-text text-truncate"><c:out value="${r.description}"/></p>
                         </div>
                         <div class="card-footer small text-muted">
-                            <c:out value="${r.dateDisplay}"/><c:if test="${not empty r.location}"> · <c:out value="${r.location}"/></c:if>
+                            <c:out value="${r.dateDisplay}"/><c:if test="${not empty r.location}"> &middot; <c:out value="${r.location}"/></c:if>
                         </div>
                     </div>
                 </div>
