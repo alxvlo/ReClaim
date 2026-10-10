@@ -1,0 +1,50 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
+<c:set var="title" value="Report an item"/>
+<%@ include file="layout/header.jspf" %>
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <h1 class="h3 mb-3">Report an item</h1>
+        <form method="post" action="${pageContext.request.contextPath}/app/reports/new" class="card card-body">
+            <div class="mb-3">
+                <span class="form-label d-block">I…</span>
+                <div class="btn-group" role="group">
+                    <input type="radio" class="btn-check" name="type" id="typeLost" value="LOST" ${type != 'FOUND' ? 'checked' : ''}>
+                    <label class="btn btn-outline-danger" for="typeLost">Lost something</label>
+                    <input type="radio" class="btn-check" name="type" id="typeFound" value="FOUND" ${type == 'FOUND' ? 'checked' : ''}>
+                    <label class="btn btn-outline-success" for="typeFound">Found something</label>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label for="itemName" class="form-label">Item name</label>
+                <input type="text" class="form-control" id="itemName" name="itemName" maxlength="100" value="<c:out value='${itemName}'/>" placeholder="e.g. Casio scientific calculator">
+            </div>
+            <div class="mb-3">
+                <label for="category" class="form-label">Category</label>
+                <select class="form-select" id="category" name="category">
+                    <option value="">Choose…</option>
+                    <c:forEach var="cat" items="${categories}">
+                        <option value="<c:out value='${cat}'/>" ${cat == category ? 'selected' : ''}><c:out value="${cat}"/></option>
+                    </c:forEach>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label for="description" class="form-label">Description</label>
+                <textarea class="form-control" id="description" name="description" rows="3" maxlength="1000"><c:out value="${description}"/></textarea>
+                <div class="form-text">Keep it partial: leave out a detail only the owner would know, so claims can be checked.</div>
+            </div>
+            <div class="row">
+                <div class="col-md-7 mb-3">
+                    <label for="location" class="form-label">Location <span class="text-muted">(optional)</span></label>
+                    <input type="text" class="form-control" id="location" name="location" maxlength="150" value="<c:out value='${location}'/>">
+                </div>
+                <div class="col-md-5 mb-3">
+                    <label for="dateLostFound" class="form-label">Date</label>
+                    <input type="date" class="form-control" id="dateLostFound" name="dateLostFound" max="${today}" value="<c:out value='${empty dateLostFound ? today : dateLostFound}'/>">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary">File report</button>
+        </form>
+    </div>
+</div>
+<%@ include file="layout/footer.jspf" %>
