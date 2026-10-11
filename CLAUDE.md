@@ -18,8 +18,8 @@ When the guide and proposal disagree, the proposal wins on features, the guide w
 ## Commands
 
 ```powershell
-mvn clean package                      # builds target\ReClaim.war (the submission artifact)
-copy target\ReClaim.war <tomcat>\webapps\
+ant clean dist                         # builds dist\ReClaim.war (the submission artifact); NetBeans: Clean and Build
+copy dist\ReClaim.war <tomcat>\webapps\
 pwsh scripts\smoke-m1.ps1              # 20 acceptance checks against a RUNNING app at http://localhost:8080/ReClaim
 pwsh scripts\smoke-m1.ps1 -BaseUrl http://localhost:8080/ReClaim
 ```
@@ -29,9 +29,10 @@ In NetBeans: right-click → Run (deploys to the registered Tomcat 9). There are
 ## Hard constraints
 
 - **`javax.servlet.*`, never `jakarta.*`.** Tomcat 9 = Servlet 4.0. A `jakarta` import or a JSTL 3.0 JAR breaks the app.
-- JSTL 1.2 (`http://java.sun.com/jsp/jstl/core` URIs). JSTL is bundled in the WAR; the servlet API is `provided`.
+- JSTL 1.2 (`http://java.sun.com/jsp/jstl/core` URIs). JSTL is bundled in the WAR via `web/WEB-INF/lib`; the servlet API comes from Tomcat.
 - JSPs: JSTL + EL only, **no scriptlets** (`<%@` directives are fine). User text goes through `<c:out>`/`fn:escapeXml`.
-- JDK 17+ (`maven.compiler.release` 17). Maven is canonical, not Ant.
+- JDK 17+ (`javac.source`/`javac.target` 17 in `nbproject/project.properties`). Ant (NetBeans Web Application) is canonical; this project superseded `ReClaim-Maven` on 2026-10-11.
+- No dependency manager: JARs live in `web/WEB-INF/lib/` (currently only `jstl-1.2.jar`). The servlet API comes from the Tomcat 9 server library, so never add it there.
 - No paid services or credit cards. AI calls (later) are server-side only and must never send personal data.
 - Never commit `META-INF/context.xml` once it holds a DB password, or `smartmatch.properties` (API key); commit `.example` versions.
 

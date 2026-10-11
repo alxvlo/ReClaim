@@ -38,24 +38,24 @@ Seeded on every start, together with four sample reports:
 Requirements: JDK 17 or newer (21 recommended), Apache Tomcat 9, Apache NetBeans.
 
 - **NetBeans:** open the project, then right-click → **Run**. The app opens at `http://localhost:8080/ReClaim/`.
-- **Command line:** run `mvn package`, then copy `target/ReClaim.war` into `<tomcat>/webapps/`.
+- **Command line:** run `ant dist` (or Clean and Build in NetBeans), then copy `dist/ReClaim.war` into `<tomcat>/webapps/`.
 
 ## Tech
 
-JSP + JSTL 1.2 + EL (no scriptlets), Servlets 4.0 (`javax.servlet`), Bootstrap 5 via CDN, Maven, Tomcat 9.
+JSP + JSTL 1.2 + EL (no scriptlets), Servlets 4.0 (`javax.servlet`), Bootstrap 5 via CDN, Ant (NetBeans Web Application), Tomcat 9.
 
 ## Project layout
 
 ```
-src/main/java/asia/uap/reclaim/
+src/java/asia/uap/reclaim/
   model/        User, SessionUser, ItemReport, ReportType
   dao/          UserDAO, ItemReportDAO (in-memory for M1)
   util/         Passwords (PBKDF2)
   filter/       AuthFilter (UTF-8 + login check)
   listener/     AppContextListener (seeds data)
   controller/   Login, Register, Logout, Board, ReportForm, ItemView servlets
-src/main/webapp/WEB-INF/pages/      login, register, board, report_form, item
-src/main/webapp/WEB-INF/includes/   header, footer
+web/WEB-INF/pages/               login, register, board, report_form, item
+web/WEB-INF/includes/            header, footer
 scripts/smoke-m1.ps1             acceptance check against a running Tomcat
 ```
 
