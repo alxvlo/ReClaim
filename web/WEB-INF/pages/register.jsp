@@ -8,11 +8,17 @@
         <form method="post" action="${pageContext.request.contextPath}/register" class="card card-body">
             <div class="mb-3">
                 <label for="email" class="form-label">Email</label>
-                <input type="email" class="form-control" id="email" name="email" maxlength="120" value="<c:out value='${email}'/>" required autofocus>
+                <input type="email" class="form-control" id="email" name="email" maxlength="120" value="<c:out value='${form.email}'/>" required autofocus>
             </div>
-            <div class="mb-3">
-                <label for="fullName" class="form-label">Full name</label>
-                <input type="text" class="form-control" id="fullName" name="fullName" maxlength="120" value="<c:out value='${fullName}'/>" required>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="firstName" class="form-label">First name</label>
+                    <input type="text" class="form-control" id="firstName" name="firstName" maxlength="60" value="<c:out value='${form.firstName}'/>" required>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="lastName" class="form-label">Last name</label>
+                    <input type="text" class="form-control" id="lastName" name="lastName" maxlength="60" value="<c:out value='${form.lastName}'/>" required>
+                </div>
             </div>
             <div class="mb-3">
                 <label for="password" class="form-label">Password</label>
