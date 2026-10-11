@@ -27,7 +27,7 @@ public class LoginServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String email = trim(req.getParameter("email"));
-        String password = req.getParameter("password");
+        String password = trim(req.getParameter("password")); // registration trims it too
         UserDAO users = SessionData.users(req);
         User user = users.findByEmail(email);
 

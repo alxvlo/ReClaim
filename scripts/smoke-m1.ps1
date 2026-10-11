@@ -255,6 +255,18 @@ Check "22 password of 7 characters rejected" ($r.Code -eq 200 -and $r.Body -matc
 $r = Register (Jar "e4") "e4$stamp@example.com" "Pw" "Eight" "12345678"
 Check "22 password of 8 characters accepted" ($r.Code -eq 302) "got $($r.Code)"
 
+# 29. Password with surrounding spaces: registration and login must treat it the same way
+$sp = "sp$stamp@example.com"
+$j = Jar "sp"
+$r = Register $j $sp "Space" "Pass" "  spaced123  "
+Check "29 register with a spaced password" ($r.Code -eq 302) "got $($r.Code)"
+Req $j POST "/logout" | Out-Null
+$r = Req $j POST "/login" @{ email = $sp; password = "  spaced123  " }
+Check "29 login with the spaced password as typed" ($r.Code -eq 302 -and $r.Location -match "/app/board") "got $($r.Code) $($r.Location)"
+Req $j POST "/logout" | Out-Null
+$r = Req $j POST "/login" @{ email = $sp; password = "spaced123" }
+Check "29 login with the spaces left off" ($r.Code -eq 302 -and $r.Location -match "/app/board") "got $($r.Code) $($r.Location)"
+
 # 27. Stylesheet
 $r = Req $a GET "/css/reclaim.css"
 Check "27 stylesheet is served" ($r.Code -eq 200) "got $($r.Code)"

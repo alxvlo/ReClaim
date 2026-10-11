@@ -49,6 +49,7 @@ against a running Tomcat; the source-tree checks (13, 14, 23, 28) also run with 
 26. Filing the same report twice (same type, item name differing only in case, same date) gives a 200 with "already filed" the second time, and the board has one copy. The same report with a different date, or as the other type, is accepted.
 27. `GET /css/reclaim.css` is 200 and every page links to it.
 28. `CLAUDE.md`, `README.md`, `docs/milestone-1.md` and the Java sources no longer say storage is in application scope (a line that says the old wording was superseded is exempt), and `scripts/smoke-m1.ps1` passes against a running deployment.
+29. *(added 2026-10-12, a bug found in the 2026-10-11 review)* A password registered with leading and trailing spaces can log in with the same text typed again, and with the spaces left off. Registration and login treat the password the same way (both trim).
 
 Not checked by the script: visual layout and the 4.5:1 contrast ratio (a manual look at each page in a browser), toast timing and
 keyboard behaviour, accented names surviving the cookie round trip (manual), the claim that a cookie-sourced account can never gain a
@@ -62,4 +63,4 @@ role (true by construction: the cookie has no role field; confirmed by reading `
 - The account cookie holds one account; registering again in the same browser replaces it. It holds the PBKDF2 hash (acceptable for a course project, gone with MySQL). It has no `Secure` or `SameSite` attribute because the app runs on plain `http://localhost`.
 - A different browser with no cookie can register an email already used elsewhere.
 - Sessions survive a clean Tomcat restart only if Tomcat shuts down gracefully; a crash loses them (the cookie account still lets the user log in, but their reports are gone).
-- Not fixed: a password with leading or trailing spaces is trimmed at registration but not at login, so such a password cannot log in.
+- Passwords are trimmed at registration and at login (fixed 2026-10-12; before that a password with leading or trailing spaces registered but could not log in), so a password cannot begin or end with a space.
