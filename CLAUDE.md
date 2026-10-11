@@ -20,8 +20,9 @@ When the guide and proposal disagree, the proposal wins on features, the guide w
 ```powershell
 ant clean dist                         # builds dist\ReClaim.war (the submission artifact); NetBeans: Clean and Build
 copy dist\ReClaim.war <tomcat>\webapps\
-pwsh scripts\smoke-m1.ps1              # 20 acceptance checks against a RUNNING app at http://localhost:8080/ReClaim
+pwsh scripts\smoke-m1.ps1              # acceptance checks against a RUNNING app at http://localhost:8080/ReClaim
 pwsh scripts\smoke-m1.ps1 -BaseUrl http://localhost:8080/ReClaim
+pwsh scripts\smoke-m1.ps1 -FilesOnly   # source-tree checks only, no server needed
 ```
 
 In NetBeans: right-click → Run (deploys to the registered Tomcat 9). There are no unit tests and no linter; `smoke-m1.ps1` is the only check, and it needs the app already deployed and running. It registers a throwaway user per run.
@@ -38,14 +39,15 @@ In NetBeans: right-click → Run (deploys to the registered Tomcat 9). There are
 
 ## Naming (follows the course samples and RateMyProfessor, not the guide)
 
-Root package `asia.uap.reclaim` with `controller` (servlets), `dao`, `model`, `filter`, `listener`, `util`. JSPs in `WEB-INF/pages/` named snake_case (`report_form.jsp`); shared header/footer in `WEB-INF/includes/`. Classes are noun + role (`UserDAO`, `LoginServlet`, `AuthFilter`), models have no `Bean` suffix.
+Root package `asia.uap.reclaim` with `controller` (servlets), `dao`, `model`, `filter`, `util`. JSPs in `WEB-INF/pages/` named snake_case (`report_form.jsp`); shared header/footer in `WEB-INF/includes/`. Classes are noun + role (`UserDAO`, `LoginServlet`, `AuthFilter`), models have no `Bean` suffix.
 
 ## Architecture (M1 as built)
 
 Request path: `AuthFilter` (`/*`, sets UTF-8; `/app/*` requires a `currentUser` session attribute else redirects to `/login`) → servlet → DAO → forward to a JSP under `WEB-INF/pages/` (so JSPs are only reachable via a servlet). All servlets use `@WebServlet`; `web.xml` only sets the 30-minute cookie-only session.
 
 - **Servlet → DAO directly in M1.** There is no service layer yet. The guide's target is Servlet → Service → DAO, with business rules and the activity-log write in the service on one transaction; introduce services in M2 when claims arrive.
-- **Storage is in-memory.** `AppContextListener` creates `UserDAO` / `ItemReportDAO` into `ServletContext` (application scope) and seeds a demo account (`student@reclaim.test` / `password123`) plus four reports on every start. Data is lost on restart or redeploy. M2 replaces DAO method bodies with MySQL/JDBC (JNDI pool via `META-INF/context.xml`); servlets and JSPs are meant to stay unchanged, so keep DAO signatures stable.
+- **Storage is per browser session, never shared and never in `ServletContext`.** `SessionData` (util) gives each session its own `UserDAO` / `ItemReportDAO` (created on first use, `Serializable`). The demo account (`student@reclaim.test` / `password123`) and four reports are constants in `SeedData`, merged into every search; session report ids start at 100, session user ids at 100. Registration also sets an HttpOnly `reclaim_acct` cookie (30 days) holding that one account (email, names, PBKDF2 hash, never a role: an account read from it is always STUDENT), preloaded when a new session starts so a returning user can log in after the session expires. Logout removes only `currentUser`; data is lost when the session times out. M2 replaces DAO method bodies with MySQL/JDBC (JNDI pool via `META-INF/context.xml`) and the cookie goes away; servlets and JSPs are meant to stay unchanged, so keep DAO signatures stable.
+- **Validation lives in `RegisterForm` / `ReportForm`** (model), not in servlets. A servlet builds the bean, calls `validate()`, and re-renders with `${form.*}` or saves.
 - `SessionUser` (id, name, role) is what goes into the session, never the full `User` with the password hash. Passwords use PBKDF2 in `util/Passwords`.
 - Every `doPost` ends in `sendRedirect` (Post/Redirect/Get).
 - Layout is shared via `WEB-INF/includes/header.jsp` and `footer.jsp`.

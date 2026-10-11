@@ -2,7 +2,7 @@
 
 IT1311L — Web and Applications Development and Emerging Technologies, UA&P.
 
-A JSP/Servlet web app where students report lost and found items and search one shared board.
+A JSP/Servlet web app where students report lost and found items and search a board.
 Milestone 1 is the MVP: the core report-and-search flow. Claims, staff verification, admin tools and
 the AI Smart Match feature come in Milestone 2 and the final submission
 (see `docs/milestone-1.md` for the acceptance criteria and what is deferred).
@@ -17,17 +17,17 @@ the AI Smart Match feature come in Milestone 2 and the final submission
 
 ## Data storage
 
-As the assignment allows, data is kept in **sessions and application scope**, with no database yet:
+As the assignment allows, data is kept in **sessions and cookies**, with no database yet:
 
-- The logged-in user is stored in the `HttpSession`. The session uses a cookie (`JSESSIONID`) and times out after 30 minutes.
-- Users and reports are kept in DAO objects stored in application scope (`ServletContext`) by `AppContextListener`.
-  They reset whenever Tomcat restarts or the app is redeployed.
+- The logged-in user and each browser session's own users and reports are stored in the `HttpSession` (cookie `JSESSIONID`, 30-minute timeout). The board is therefore **per browser**: two browsers do not see each other's reports.
+- The demo account and four sample reports are constants in the code, shown to everyone.
+- Registering also sets an HttpOnly cookie `reclaim_acct` (30 days) that holds that one account, so a returning user can log in after the session expires. It holds the password hash, never a role. A second registration in the same browser replaces it.
 
 Milestone 2 replaces the DAO internals with MySQL. The servlets and JSPs don't change.
 
 ## Demo account
 
-Seeded on every start, together with four sample reports:
+Built into the app, together with four sample reports:
 
 | Email | Password |
 | :---- | :---- |
@@ -48,17 +48,17 @@ JSP + JSTL 1.2 + EL (no scriptlets), Servlets 4.0 (`javax.servlet`), Bootstrap 5
 
 ```
 src/java/asia/uap/reclaim/
-  model/        User, SessionUser, ItemReport, ReportType
-  dao/          UserDAO, ItemReportDAO (in-memory for M1)
-  util/         Passwords (PBKDF2)
+  model/        User, SessionUser, ItemReport, ReportType, RegisterForm, ReportForm
+  dao/          UserDAO, ItemReportDAO (per-session, in-memory for M1), SeedData
+  util/         Passwords (PBKDF2), SessionData
   filter/       AuthFilter (UTF-8 + login check)
-  listener/     AppContextListener (seeds data)
   controller/   Login, Register, Logout, Board, ReportForm, ItemView servlets
 web/WEB-INF/pages/               login, register, board, report_form, item
 web/WEB-INF/includes/            header, footer
+web/css/reclaim.css              theme on top of Bootstrap
 scripts/smoke-m1.ps1             acceptance check against a running Tomcat
 ```
 
 ## Checking it
 
-With the app running: `pwsh scripts/smoke-m1.ps1`. The script runs 20 checks against the criteria in `docs/milestone-1.md`.
+With the app running: `pwsh scripts/smoke-m1.ps1`. The script runs the checks against the criteria in `docs/milestone-1.md`; add `-FilesOnly` for the source-tree ones, which need no server.

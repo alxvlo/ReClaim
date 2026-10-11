@@ -7,12 +7,12 @@ cookies as data storage. Submit your war file and your source code export and re
 
 | Decision | Choice |
 | :---- | :---- |
-| Storage | In-memory DAOs in application scope (lost on restart) + login in `HttpSession`. MySQL comes in M2: only DAO method bodies change. |
+| Storage | ~~In-memory DAOs in application scope~~ **Superseded 2026-10-11** (instructor: "servletcontext is never the place to store data"): per-session DAOs, seed data as constants, one account mirrored in an HttpOnly cookie. Login in `HttpSession`. MySQL comes in M2: only DAO method bodies change. |
 | Scope | Core flow only: register / login / logout, file a lost or found report, board with keyword search + type filter, item view. |
 | Project | Package `asia.uap.reclaim` (follows the course sample projects and RateMyProfessor; `DEVELOPMENT-GUIDE.md` updated to match), `javax.servlet` 4.0 + JSTL 1.2, Tomcat 9. |
 | Styling | Bootstrap 5 via CDN. |
 | Layers | Servlet → DAO for M1 (no service layer yet; no business rules beyond validation). |
-| Deferred | Edit/delete own report, My Reports, claims, staff/admin, role filter, CSRF, activity log, Smart Match. |
+| Deferred | Edit/delete own report, My Reports, claims, staff/admin, role filter, CSRF, activity log, Smart Match. Added 2026-10-11 from the instructor's comments: claim button on the item page, a separate admin portal look and feel, administrator and user management with suspension, soft delete with a required reason plus the activity log, pagination, sort and filter on admin tables with names shown rather than ids, abuse flagging, one active claim per user per item, "admins cannot file reports", role-based link filtering, an academic term on reports, and whether the account cookie goes away with MySQL. |
 
 ## Acceptance criteria
 
@@ -54,3 +54,12 @@ Not checked by the script: visual layout and the 4.5:1 contrast ratio (a manual 
 keyboard behaviour, accented names surviving the cookie round trip (manual), the claim that a cookie-sourced account can never gain a
 role (true by construction: the cookie has no role field; confirmed by reading `SessionData`), a clean Tomcat restart keeping sessions
 (manual, Task 3), and behaviour inside NetBeans' own deploy.
+
+## Known limits of the M1 storage
+
+- The board is per browser session. A different browser sees the four seeded reports and its own, nothing else.
+- Logout keeps the session, so a second account that logs in on the same browser session sees the first account's reports.
+- The account cookie holds one account; registering again in the same browser replaces it. It holds the PBKDF2 hash (acceptable for a course project, gone with MySQL). It has no `Secure` or `SameSite` attribute because the app runs on plain `http://localhost`.
+- A different browser with no cookie can register an email already used elsewhere.
+- Sessions survive a clean Tomcat restart only if Tomcat shuts down gracefully; a crash loses them (the cookie account still lets the user log in, but their reports are gone).
+- Not fixed: a password with leading or trailing spaces is trimmed at registration but not at login, so such a password cannot log in.

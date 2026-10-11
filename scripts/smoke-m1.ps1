@@ -44,7 +44,6 @@ function Jar([string]$name) {
 function Register([string]$jar, [string]$mail, [string]$first, [string]$last, [string]$pw, [string]$confirm = $pw) {
     Req $jar POST "/register" @{
         email = $mail; firstName = $first; lastName = $last; password = $pw; confirm = $confirm
-        fullName = "$first $last".Trim()   # TEMP-BASELINE: lets the pre-change build register; deleted in Task 7
     }
 }
 
