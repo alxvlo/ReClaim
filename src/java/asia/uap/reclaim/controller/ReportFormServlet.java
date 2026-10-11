@@ -29,18 +29,24 @@ public class ReportFormServlet extends HttpServlet {
                 LoginServlet.trim(req.getParameter("description")), LoginServlet.trim(req.getParameter("location")),
                 LoginServlet.trim(req.getParameter("dateLostFound")));
 
-        List<String> errors = form.validate();
-        if (!errors.isEmpty()) {
-            req.setAttribute("errors", errors);
-            showForm(req, resp, form);
-            return;
-        }
-
         SessionUser user = (SessionUser) req.getSession().getAttribute("currentUser");
         ItemReportDAO reports = SessionData.reports(req);
-        int id = reports.insert(new ItemReport(user.getId(), user.getShortName(), form.getType(), form.getItemName(),
-                form.getCategory(), form.getDescription(),
-                form.getLocation().isEmpty() ? null : form.getLocation(), form.getDate()));
+        int id;
+        // Check and insert under one lock: the DAO is per session, so two quick submits of the same form cannot both pass.
+        synchronized (reports) {
+            List<String> errors = form.validate();
+            if (errors.isEmpty() && reports.existsDuplicate(user.getId(), form.getType(), form.getItemName(), form.getDate())) {
+                errors = List.of("You already filed this report.");
+            }
+            if (!errors.isEmpty()) {
+                req.setAttribute("errors", errors);
+                showForm(req, resp, form);
+                return;
+            }
+            id = reports.insert(new ItemReport(user.getId(), user.getShortName(), form.getType(), form.getItemName(),
+                    form.getCategory(), form.getDescription(),
+                    form.getLocation().isEmpty() ? null : form.getLocation(), form.getDate()));
+        }
         req.getSession().setAttribute("flash", "Report filed.");
         resp.sendRedirect(req.getContextPath() + "/app/items/view?id=" + id);
     }

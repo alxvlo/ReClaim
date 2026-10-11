@@ -3,6 +3,7 @@ package asia.uap.reclaim.dao;
 import asia.uap.reclaim.model.ItemReport;
 import asia.uap.reclaim.model.ReportType;
 import java.io.Serializable;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -25,6 +26,12 @@ public class ItemReportDAO implements Serializable {
 
     public ItemReport findById(int id) {
         return all().stream().filter(r -> r.getId() == id).findFirst().orElse(null);
+    }
+
+    /** Same reporter, type and date, item name equal ignoring case. */
+    public boolean existsDuplicate(int reporterId, ReportType type, String itemName, LocalDate date) {
+        return all().stream().anyMatch(r -> r.getReporterId() == reporterId && r.getType() == type
+                && r.getItemName().equalsIgnoreCase(itemName) && r.getDateLostFound().equals(date));
     }
 
     /** Newest first. q matches name, description or location (case-insensitive); null type = both. */
