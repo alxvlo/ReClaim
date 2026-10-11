@@ -1,0 +1,51 @@
+/* ReClaim theme over Bootstrap 5.3. Navy and gold are a guess, not an official UA&P palette. */
+:root {
+    --rc-navy: #1b2a49;
+    --rc-navy-dark: #121c33;
+    --rc-gold: #c9a45c;
+    --rc-parchment: #f6f1e4;
+    --rc-paper: #fffdf7;
+    --bs-body-bg: var(--rc-parchment);
+    --bs-primary: var(--rc-navy);
+    --bs-primary-rgb: 27, 42, 73;
+    --bs-link-color: var(--rc-navy);
+    --bs-link-color-rgb: 27, 42, 73;
+    --bs-link-hover-color: var(--rc-navy-dark);
+    --bs-link-hover-color-rgb: 18, 28, 51;
+    --bs-secondary-color: #5a6169; /* muted text: Bootstrap's default is 4.2:1 on parchment, this is 5.5:1 */
+}
+
+h1, h2, h3, h4, h5, h6, .navbar-brand { font-family: Georgia, "Times New Roman", serif; }
+
+.navbar-reclaim {
+    --bs-navbar-color: #e8e2d0;
+    --bs-navbar-hover-color: var(--rc-gold);
+    --bs-navbar-active-color: var(--rc-gold);
+    --bs-navbar-brand-color: var(--rc-gold);
+    --bs-navbar-brand-hover-color: #e0c283;
+    background-color: var(--rc-navy);
+    border-bottom: 3px solid var(--rc-gold);
+}
+.navbar-reclaim .navbar-brand { text-transform: uppercase; letter-spacing: .12em; font-size: 1.05rem; }
+
+.role-badge { background-color: var(--rc-gold) !important; color: var(--rc-navy); }
+
+.card { background-color: var(--rc-paper); border-color: #ddd3bb; box-shadow: none; }
+.card-footer { background-color: transparent; border-top-color: #ddd3bb; }
+
+.btn-primary {
+    --bs-btn-bg: var(--rc-navy);
+    --bs-btn-border-color: var(--rc-navy);
+    --bs-btn-hover-bg: var(--rc-navy-dark);
+    --bs-btn-hover-border-color: var(--rc-navy-dark);
+    --bs-btn-active-bg: var(--rc-navy-dark);
+    --bs-btn-active-border-color: var(--rc-navy-dark);
+    --bs-btn-disabled-bg: var(--rc-navy);
+    --bs-btn-disabled-border-color: var(--rc-navy);
+    --bs-btn-focus-shadow-rgb: 27, 42, 73;
+}
+
+.form-control:focus, .form-select:focus {
+    border-color: var(--rc-gold);
+    box-shadow: 0 0 0 .2rem rgba(201, 164, 92, .35);
+}

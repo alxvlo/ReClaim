@@ -6,9 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><c:out value="${title}"/> &middot; ReClaim</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/reclaim.css">
 </head>
-<body class="bg-light">
-<nav class="navbar navbar-expand navbar-dark bg-dark mb-4">
+<body>
+<nav class="navbar navbar-expand navbar-dark navbar-reclaim mb-4">
     <div class="container">
         <a class="navbar-brand fw-bold" href="${pageContext.request.contextPath}/app/board">ReClaim</a>
         <c:choose>
@@ -35,7 +36,7 @@
 <main class="container">
 <c:if test="${not empty sessionScope.flash}">
     <%-- Already "show" so the message is readable even if the Bootstrap script fails to load; footer.jsp starts the auto-hide timer (no animation, so it does not blink in). --%>
-    <div class="toast-container position-fixed top-0 end-0 p-3">
+    <div class="toast-container position-fixed top-0 end-0 mt-5 p-3">
         <div class="toast show text-bg-success border-0" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="4000">
             <div class="d-flex">
                 <div class="toast-body"><c:out value="${sessionScope.flash}"/></div>
