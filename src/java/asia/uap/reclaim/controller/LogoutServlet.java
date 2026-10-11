@@ -12,8 +12,9 @@ public class LogoutServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        HttpSession session = req.getSession(false);
-        if (session != null) session.invalidate();
+        HttpSession session = req.getSession();
+        session.removeAttribute("currentUser"); // keep the session: this user's reports live in it
+        session.setAttribute("flash", "You have been logged out.");
         resp.sendRedirect(req.getContextPath() + "/login");
     }
 }

@@ -4,6 +4,7 @@ import asia.uap.reclaim.dao.UserDAO;
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.model.User;
 import asia.uap.reclaim.util.Passwords;
+import asia.uap.reclaim.util.SessionData;
 import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -27,7 +28,7 @@ public class LoginServlet extends HttpServlet {
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String email = trim(req.getParameter("email"));
         String password = req.getParameter("password");
-        UserDAO users = (UserDAO) getServletContext().getAttribute("userDao");
+        UserDAO users = SessionData.users(req);
         User user = users.findByEmail(email);
 
         // Same message for unknown email and wrong password
@@ -38,6 +39,7 @@ public class LoginServlet extends HttpServlet {
             return;
         }
         logIn(req, user);
+        req.getSession().setAttribute("flash", "Welcome back, " + user.getFirstName() + ".");
         resp.sendRedirect(req.getContextPath() + "/app/board");
     }
 

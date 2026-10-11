@@ -2,6 +2,8 @@ package asia.uap.reclaim.dao;
 
 import asia.uap.reclaim.model.ItemReport;
 import asia.uap.reclaim.model.ReportType;
+import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -9,11 +11,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-/** Milestone 1: in-memory, held in application scope. M2 swaps the bodies for JDBC + FULLTEXT. */
-public class ItemReportDAO {
+/** Milestone 1: in-memory, one instance per HTTP session, merged with the seed reports. M2 swaps the bodies for JDBC + FULLTEXT. */
+public class ItemReportDAO implements Serializable {
 
     private final Map<Integer, ItemReport> byId = new ConcurrentHashMap<>();
-    private final AtomicInteger nextId = new AtomicInteger(1);
+    private final AtomicInteger nextId = new AtomicInteger(100); // seed reports are 1 to 4
 
     public int insert(ItemReport report) {
         report.setId(nextId.getAndIncrement());
@@ -22,18 +24,24 @@ public class ItemReportDAO {
     }
 
     public ItemReport findById(int id) {
-        return byId.get(id);
+        return all().stream().filter(r -> r.getId() == id).findFirst().orElse(null);
     }
 
     /** Newest first. q matches name, description or location (case-insensitive); null type = both. */
     public List<ItemReport> search(String q, ReportType type) {
         String needle = q == null ? "" : q.trim().toLowerCase();
-        return byId.values().stream()
+        return all().stream()
                 .filter(r -> type == null || r.getType() == type)
                 .filter(r -> needle.isEmpty() || contains(r.getItemName(), needle)
                         || contains(r.getDescription(), needle) || contains(r.getLocation(), needle))
                 .sorted(Comparator.comparingInt(ItemReport::getId).reversed())
                 .collect(Collectors.toList());
+    }
+
+    private List<ItemReport> all() {
+        List<ItemReport> all = new ArrayList<>(SeedData.reports());
+        all.addAll(byId.values());
+        return all;
     }
 
     private static boolean contains(String field, String needle) {

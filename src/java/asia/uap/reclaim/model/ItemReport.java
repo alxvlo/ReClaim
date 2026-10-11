@@ -1,9 +1,10 @@
 package asia.uap.reclaim.model;
 
+import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
-public class ItemReport {
+public class ItemReport implements Serializable {
 
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("MMM d, yyyy");
 

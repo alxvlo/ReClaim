@@ -2,6 +2,7 @@ package asia.uap.reclaim.controller;
 
 import asia.uap.reclaim.dao.ItemReportDAO;
 import asia.uap.reclaim.model.ReportType;
+import asia.uap.reclaim.util.SessionData;
 import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -16,7 +17,7 @@ public class BoardServlet extends HttpServlet {
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String q = LoginServlet.trim(req.getParameter("q"));
         ReportType type = ReportType.parse(req.getParameter("type"));
-        ItemReportDAO reports = (ItemReportDAO) getServletContext().getAttribute("reportDao");
+        ItemReportDAO reports = SessionData.reports(req);
 
         req.setAttribute("reports", reports.search(q, type));
         req.setAttribute("q", q);

@@ -4,6 +4,7 @@ import asia.uap.reclaim.dao.ItemReportDAO;
 import asia.uap.reclaim.model.ItemReport;
 import asia.uap.reclaim.model.ReportForm;
 import asia.uap.reclaim.model.SessionUser;
+import asia.uap.reclaim.util.SessionData;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
@@ -36,7 +37,7 @@ public class ReportFormServlet extends HttpServlet {
         }
 
         SessionUser user = (SessionUser) req.getSession().getAttribute("currentUser");
-        ItemReportDAO reports = (ItemReportDAO) getServletContext().getAttribute("reportDao");
+        ItemReportDAO reports = SessionData.reports(req);
         int id = reports.insert(new ItemReport(user.getId(), user.getShortName(), form.getType(), form.getItemName(),
                 form.getCategory(), form.getDescription(),
                 form.getLocation().isEmpty() ? null : form.getLocation(), form.getDate()));

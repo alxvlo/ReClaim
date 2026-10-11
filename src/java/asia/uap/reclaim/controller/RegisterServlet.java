@@ -4,6 +4,7 @@ import asia.uap.reclaim.dao.UserDAO;
 import asia.uap.reclaim.model.RegisterForm;
 import asia.uap.reclaim.model.User;
 import asia.uap.reclaim.util.Passwords;
+import asia.uap.reclaim.util.SessionData;
 import java.io.IOException;
 import java.util.List;
 import javax.servlet.ServletException;
@@ -31,7 +32,7 @@ public class RegisterServlet extends HttpServlet {
         if (errors.isEmpty()) {
             user = new User(form.getEmail(), form.getFirstName(), form.getLastName(),
                     Passwords.hash(form.getPassword()), "STUDENT");
-            UserDAO users = (UserDAO) getServletContext().getAttribute("userDao");
+            UserDAO users = SessionData.users(req);
             if (!users.insert(user)) errors = List.of("That email is already registered.");
         }
 
@@ -41,6 +42,7 @@ public class RegisterServlet extends HttpServlet {
             req.getRequestDispatcher("/WEB-INF/pages/register.jsp").forward(req, resp);
             return;
         }
+        resp.addCookie(SessionData.accountCookie(req, user));
         LoginServlet.logIn(req, user);
         req.getSession().setAttribute("flash", "Welcome to ReClaim, " + user.getFullName() + "!");
         resp.sendRedirect(req.getContextPath() + "/app/board");
