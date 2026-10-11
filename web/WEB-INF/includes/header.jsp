@@ -17,7 +17,8 @@
                     <li class="nav-item"><a class="nav-link" href="${pageContext.request.contextPath}/app/board">Board</a></li>
                     <li class="nav-item"><a class="nav-link" href="${pageContext.request.contextPath}/app/reports/new">Report an item</a></li>
                 </ul>
-                <span class="navbar-text me-3"><c:out value="${sessionScope.currentUser.name}"/></span>
+                <span class="navbar-text me-3">Signed in as <strong><c:out value="${sessionScope.currentUser.name}"/></strong>
+                    <span class="badge role-badge bg-secondary"><c:out value="${sessionScope.currentUser.roleLabel}"/></span></span>
                 <form method="post" action="${pageContext.request.contextPath}/logout" class="d-inline">
                     <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
                 </form>
@@ -33,7 +34,15 @@
 </nav>
 <main class="container">
 <c:if test="${not empty sessionScope.flash}">
-    <div class="alert alert-success"><c:out value="${sessionScope.flash}"/></div>
+    <%-- Already "show" so the message is readable even if the Bootstrap script fails to load; footer.jsp starts the auto-hide timer (no animation, so it does not blink in). --%>
+    <div class="toast-container position-fixed top-0 end-0 p-3">
+        <div class="toast show text-bg-success border-0" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="4000">
+            <div class="d-flex">
+                <div class="toast-body"><c:out value="${sessionScope.flash}"/></div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>
+        </div>
+    </div>
     <c:remove var="flash" scope="session"/>
 </c:if>
 <c:if test="${not empty error}">
