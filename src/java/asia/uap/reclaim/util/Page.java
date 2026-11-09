@@ -21,9 +21,17 @@ public class Page<T> {
     public int getPage() { return page; }
     public int getPages() { return Math.max(1, (total + size - 1) / size); }
 
+    public boolean isHasPrev() { return page > 1; }
+    public boolean isHasNext() { return page < getPages(); }
+
+    /** Page 1, the current page and two either side, the last page; 0 marks a gap ("..."). At most 9 entries however many pages. */
     public List<Integer> getPageNumbers() {
         List<Integer> n = new ArrayList<>();
-        for (int i = 1; i <= getPages(); i++) n.add(i);
+        int last = getPages();
+        for (int i = 1; i <= last; i++) {
+            if (i == 1 || i == last || Math.abs(i - page) <= 2) n.add(i);
+            else if (n.get(n.size() - 1) != 0) n.add(0);
+        }
         return n;
     }
 }
