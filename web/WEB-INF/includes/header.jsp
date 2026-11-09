@@ -34,6 +34,7 @@
                         <li class="nav-item"><a class="nav-link" href="${ctx}/admin/reports">Reports</a></li>
                         <li class="nav-item"><a class="nav-link" href="${ctx}/admin/claims">Claims</a></li>
                         <li class="nav-item"><a class="nav-link" href="${ctx}/admin/logs">Activity log</a></li>
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/smartmatch">Smart Match</a></li>
                     </c:if>
                 </ul>
                 <span class="navbar-text me-3">Signed in as <strong><c:out value="${sessionScope.currentUser.name}"/></strong>

@@ -6,6 +6,7 @@ import asia.uap.reclaim.model.ReportType;
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.service.ClaimService;
 import asia.uap.reclaim.service.ReportService;
+import asia.uap.reclaim.service.SmartMatchService;
 import asia.uap.reclaim.util.RuleException;
 import asia.uap.reclaim.util.TableParams;
 import asia.uap.reclaim.util.Web;
@@ -22,7 +23,7 @@ import javax.servlet.http.HttpServletResponse;
  * the side-by-side review and the decision. AuthFilter keeps /staff/* to STAFF, so an admin can never reach a button here.
  */
 @WebServlet({"/staff/reports", "/admin/reports", "/staff/reports/verify", "/staff/reports/status", "/staff/reports/unflag",
-        "/staff/claims", "/staff/claims/review", "/staff/claims/decide"})
+        "/staff/reports/rematch", "/staff/claims", "/staff/claims/review", "/staff/claims/decide"})
 public class StaffServlet extends HttpServlet {
 
     private static final Map<String, String> REPORT_SORTS = Map.of("newest", "r.item_id", "name", "r.item_name",
@@ -90,6 +91,10 @@ public class StaffServlet extends HttpServlet {
                 case "/staff/reports/status":
                     reports.markReturned(me, id);
                     Web.flash(req, "Marked as returned.");
+                    break;
+                case "/staff/reports/rematch":
+                    SmartMatchService.submit(id);   // queued; the result shows on the item page when the worker gets to it
+                    Web.flash(req, "Looking for matches. Refresh in a few seconds.");
                     break;
                 case "/staff/reports/unflag":
                     reports.unflag(me, id);

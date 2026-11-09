@@ -22,7 +22,7 @@ public class ReportService {
 
     public int create(SessionUser u, ReportForm f) {
         if (isAdmin(u)) throw new RuleException("Administrators cannot file reports.");
-        return Db.tx(c -> {
+        int newId = Db.tx(c -> {
             // ponytail: check-then-insert, so two simultaneous identical submits could both pass. A unique key needs a date+name column set; add if it matters.
             if (reports.existsDuplicate(c, u.getId(), f.getType(), f.getItemName(), f.getDate(), 0)) {
                 throw new RuleException("You already filed this report.");
@@ -32,6 +32,8 @@ public class ReportService {
             log.insert(c, u.getId(), "REPORT_CREATED", "REPORT", id, f.getType() + ": " + f.getItemName());
             return id;
         });
+        SmartMatchService.submit(newId);   // after the commit; only enqueues, never waits on the AI
+        return newId;
     }
 
     /** The report as this viewer may see it: removed reports are hidden from students. */
@@ -53,6 +55,7 @@ public class ReportService {
             log.insert(c, u.getId(), "REPORT_UPDATED", "REPORT", id, f.getItemName());
             return null;
         });
+        SmartMatchService.submit(id);      // an unchanged text costs no embedding call (refreshEmbedding compares the hash)
     }
 
     /** Soft delete. The owner may remove an OPEN report; staff and admin may remove any report that is not already removed. */

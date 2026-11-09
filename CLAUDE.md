@@ -11,7 +11,7 @@ ReClaim: campus lost & found web app for IT1311L (UA&P), JSP/Servlet on Tomcat 9
 - `HANDOVER.md`: start here (constraints, decisions and why, what's next).
 - `DEVELOPMENT-GUIDE.md`: canonical for *how*. Planned schema, URL map (§8), security (§9), business rules and where each is enforced (§10), Smart Match integration (§11).
 - `ReClaim-Project-Details-v2.md`: canonical for *what/why*. The original `ReClaim-Project-Details.md` is frozen; don't edit it.
-- `smartmatch-poc/`: working AI Smart Match proof of concept (Java package `asia.uap.reclaim.smartmatch`, Gson only), to be copied in for the final submission.
+- `smartmatch-poc/`: working AI Smart Match proof of concept (Java package `asia.uap.reclaim.smartmatch`, Gson only), now copied into this repo (`src/java/asia/uap/reclaim/smartmatch`).
 
 When the guide and proposal disagree, the proposal wins on features, the guide wins on implementation.
 
@@ -23,6 +23,7 @@ copy dist\ReClaim.war <tomcat>\webapps\
 pwsh scripts\smoke-m2.ps1              # acceptance checks against a RUNNING app at http://localhost:8080/ReClaim (needs MySQL)
 pwsh scripts\smoke-m2.ps1 -BaseUrl http://localhost:8080/ReClaim
 pwsh scripts\smoke-m2.ps1 -FilesOnly   # source-tree checks only, no server needed
+pwsh scripts\selftest-smartmatch.ps1   # Smart Match F2-F8 against a fake AI server: governor, no-wasted-calls rules, failure handling (JDK only, no Tomcat or MySQL)
 pwsh scripts\configure-tomcat.ps1      # one-time: MySQL driver into <tomcat>\lib + jdbc/reclaim pool in <tomcat>\conf\context.xml (hidden password prompt)
 ```
 
@@ -34,8 +35,8 @@ Database setup is in `docs/milestone-2.md` (`db/setup-local.sql`, `db/schema.sql
 - JSTL 1.2 (`http://java.sun.com/jsp/jstl/core` URIs). JSTL is bundled in the WAR via `web/WEB-INF/lib`; the servlet API comes from Tomcat.
 - JSPs: JSTL + EL only, **no scriptlets** (`<%@` directives are fine). User text goes through `<c:out>`/`fn:escapeXml`.
 - JDK 17+ (`javac.source`/`javac.target` 17 in `nbproject/project.properties`). Ant (NetBeans Web Application) is canonical; this project superseded `ReClaim-Maven` on 2026-10-11.
-- No dependency manager: JARs live in `web/WEB-INF/lib/` (currently only `jstl-1.2.jar`). The servlet API comes from the Tomcat 9 server library, so never add it there.
-- No paid services or credit cards. AI calls (later) are server-side only and must never send personal data.
+- No dependency manager: JARs live in `web/WEB-INF/lib/` (`jstl-1.2.jar`, `gson-2.13.1.jar`; Gson is also on the Ant compile classpath via `file.reference` in `nbproject/project.properties`). The servlet API comes from the Tomcat 9 server library, so never add it there.
+- No paid services or credit cards. **Adviser rule: no AI model runs inside Java or on our server.** Smart Match calls a remote API (Gemini, OpenAI-compatible REST) and every call goes through `AiGovernor`. Calls are server-side only and never carry a name, email or user id (`Report` and `MatchDAO` hold item attributes only). Never add LangChain4j, ONNX, DJL or Ollama (smoke check F1).
 - Never commit `META-INF/context.xml` once it holds a DB password, or `smartmatch.properties` (API key); commit `.example` versions.
 
 ## Naming (follows the course samples and RateMyProfessor, not the guide)
@@ -63,3 +64,14 @@ Request path: `AuthFilter` (`/*`: UTF-8, then a CSRF token check on every POST, 
 - MySQL FULLTEXT: words under 3 characters are not indexed, so `ItemReportDAO.search` falls back to `LIKE` for those queries.
 - A `conf\Catalina\localhost\ReClaim.xml` descriptor left by NetBeans overrides the WAR in `webapps`. Its docBase should be this project's `build\web`.
 - Conventional Commits; branches `<type>/<short-desc>`. Don't push or open PRs without asking.
+
+## Smart Match (Final, as built)
+
+Filing or editing a report calls `SmartMatchService.submit(id)` after the commit; that only enqueues. One daemon worker (queue of 50, a full queue drops the job, staff press "Find matches again" on the item page) embeds the report, shortlists by cosine and asks the ranking model, then upserts suggestions for both reports of the pair (`match_suggestions`, `uq_pair`). The pure pipeline is `smartmatch/` (`MatchService`, `AiGovernor`, `OpenAiCompat`, `Compat*Provider`, `Report` is the PII boundary); DB access is `MatchDAO`; the panel is `match_panel.jsp` (AI text goes through `<c:out>`).
+
+- **Config is `<tomcat>\conf\smartmatch.properties`**, outside the repo (copy `smartmatch.properties.example`). It is re-read when its modification time changes, so adding or removing a key needs no restart (editing it resets the governor's counters). No usable key means Smart Match is off: no panel, nothing else changes (F13).
+- **`AiGovernor`** is shared by embedding and ranking: one call per `call.delay.ms`, a daily cap (`daily.cap`), a cool-down after a 429/503 (the `Retry-After`, else `cool.default.ms`). A refused call makes no request and takes the same path as a failed one. Counters are in memory.
+- Embedding is skipped when `embedding_hash` (SHA-256 of the canonical text) is unchanged; ranking is skipped when there are no candidates with a vector.
+- `/app/matches?itemId=` (panel fragment) and the panel on the item page are for the owner, staff and admin only. `/admin/smartmatch` is a read-only status page (calls today, cool-down, queue high-water mark, dropped).
+- `smartmatch/FakeAiServer` is test infrastructure for `smoke-m2.ps1`, which writes a temporary `smartmatch.properties` into `-TomcatConf` and removes it afterwards. `LiveEval` (needs a real key) is for F14/F15.
+- Not built yet: the in-browser `/admin/smartmatch` evaluation run, `LiveEval` numbers, and the proposal/guide/HANDOVER edits that remove MiniLM and Ollama (they live outside this repo).

@@ -5,6 +5,7 @@ import asia.uap.reclaim.model.ReportType;
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.service.ClaimService;
 import asia.uap.reclaim.service.ReportService;
+import asia.uap.reclaim.service.SmartMatchService;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
 import javax.servlet.ServletException;
@@ -43,6 +44,10 @@ public class ItemViewServlet extends HttpServlet {
         if (student && !owner && found) {
             req.setAttribute("myClaim", claims.mineOn(me, item.getId()));
             req.setAttribute("canClaim", open && req.getAttribute("myClaim") == null);
+        }
+        if (SmartMatchService.enabled()) {
+            if (SmartMatchService.canSee(me, item)) req.setAttribute("matches", SmartMatchService.panel(item.getId()));
+            req.setAttribute("canRematch", staff && open);
         }
         req.getRequestDispatcher("/WEB-INF/pages/item.jsp").forward(req, resp);
     }

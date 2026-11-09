@@ -67,6 +67,13 @@
             </c:choose>
         </form>
     </c:if>
+    <c:if test="${canRematch}">
+        <form method="post" action="${ctx}/staff/reports/rematch" class="d-inline">
+            <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
+            <input type="hidden" name="id" value="${item.id}">
+            <button type="submit" class="btn btn-outline-secondary">Find matches again</button>
+        </form>
+    </c:if>
     <c:if test="${canReturn}">
         <form method="post" action="${ctx}/staff/reports/status" class="d-inline">
             <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
@@ -76,6 +83,8 @@
         </form>
     </c:if>
 </div>
+
+<jsp:include page="match_panel.jsp"/>
 
 <c:if test="${not empty myClaim}">
     <div class="alert alert-info mt-3">

@@ -1,9 +1,12 @@
 # Milestone 2 smoke check: docs/superpowers/specs/2026-11-08-m2-final-design.md against a running Tomcat + MySQL.
 # Usage: pwsh scripts/smoke-m2.ps1 [-BaseUrl http://localhost:8080/ReClaim] [-FilesOnly]
 # -FilesOnly runs only the source-tree checks (no server needed).
+# The Final (F7, F9-F13) writes <TomcatConf>\smartmatch.properties pointing at a fake AI server on 127.0.0.1:18089 and removes it afterwards
+# (an existing file is put back). No real key is used or needed.
 # Folds in the M1 checks that still hold (numbers like "M1-6"); M1 criteria 15-19 (session/cookie storage) are retired.
 # Every POST gets a CSRF token automatically unless the form already carries a _csrf key.
-param([string]$BaseUrl = "http://localhost:8080/ReClaim", [switch]$FilesOnly)
+param([string]$BaseUrl = "http://localhost:8080/ReClaim", [switch]$FilesOnly,
+      [string]$TomcatConf = "C:\Users\alxvlo\Downloads\apache-tomcat-9.0.121\conf")
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "reclaim-smoke"
@@ -114,6 +117,15 @@ Check "M2-11/23 no DELETE FROM item_reports or users" (-not $hits) (HitList $hit
 # M2-14: board search uses FULLTEXT
 $hits = $java | Select-String -Pattern '\bMATCH\s*\([^)]*\)\s*AGAINST' -CaseSensitive:$false
 Check "M2-14 board search uses FULLTEXT MATCH ... AGAINST" ([bool]$hits) "no MATCH(...) AGAINST found"
+
+# F1: remote AI only (adviser rule): no model runtime anywhere, and the example config has no local AI endpoint
+$runtime = 'langchain4j|onnx|\bdjl\b|minilm|ollama|llama\.cpp|tensorflow'
+$libHits = Get-ChildItem (Join-Path $root "web\WEB-INF\lib") -Filter *.jar | Where-Object { $_.Name -match $runtime }
+$srcHits = $java | Select-String -Pattern $runtime -CaseSensitive:$false
+Check "F1 no model runtime in web\WEB-INF\lib or the Java source" (-not $libHits -and -not $srcHits) (($libHits.Name + $srcHits.Line) -join "; ")
+$exFile = Join-Path $root "smartmatch.properties.example"
+$exLines = if (Test-Path $exFile) { Get-Content $exFile | Where-Object { $_ -notmatch '^\s*#' } } else { @() }
+Check "F1 smartmatch.properties.example exists, with no localhost AI endpoint" ((Test-Path $exFile) -and -not ($exLines -match 'localhost|127\.0\.0\.1|ollama')) "missing or points at localhost"
 
 if ($FilesOnly) { Finish }
 
@@ -478,5 +490,108 @@ foreach ($act in "USER_REGISTERED", "REPORT_CREATED", "REPORT_UPDATED", "REPORT_
     Check "M2-25 log has a $act row" ((Req $dj GET "/admin/logs?action=$act").Body -match "<code>$act</code>") ""
 }
 Check "M2-11 the removal reason is in the log" ((Req $dj GET "/admin/logs?action=REPORT_REMOVED").Body -match "posted by mistake") ""
+
+# ---- The Final: Smart Match (F7, F9 to F13) against a fake AI server -----------------------------
+# F1 to F6 and F8 are in scripts\selftest-smartmatch.ps1; F14 and F15 need a real key and are recorded, not asserted.
+$aiPort = 18089
+$aiLog = Join-Path $tmp "fake-ai-requests.log"
+$aiConf = Join-Path $TomcatConf "smartmatch.properties"
+$aiBackup = "$aiConf.smoke-backup"
+$jdkJava = if ($env:JAVA_HOME) { "$env:JAVA_HOME\bin\java.exe" } else { 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin\java.exe' }
+$gsonJar = (Get-ChildItem (Join-Path $root "web\WEB-INF\lib") -Filter "gson-*.jar" | Select-Object -First 1).FullName
+$aiProc = $null
+function WaitFor([scriptblock]$cond, [int]$seconds = 20) {
+    $end = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $end) { if (& $cond) { return $true }; Start-Sleep -Milliseconds 300 }
+    [bool](& $cond)
+}
+function AiMode([string]$m) { Invoke-RestMethod "http://127.0.0.1:$aiPort/mode?m=$m" | Out-Null }
+try {
+    if (Test-Path $aiConf) { Move-Item $aiConf $aiBackup -Force }
+
+    # F13: no key configured. Filing, searching and the item page work, and there is no panel and no error.
+    $na = Student "smn"
+    $r = FileReport $na.Jar "NoKey$stamp" $today "LOST" "no ai configured"
+    $nid = ItemId $r
+    $r = Req $na.Jar GET "/app/items/view?id=$nid"
+    Check "F13 no AI key: filing works and the item page has no match panel and no error" `
+        ($nid -gt 0 -and $r.Code -eq 200 -and $r.Body -notmatch "Possible matches" -and $r.Body -notmatch "(?i)exception|stack trace") "id=$nid code=$($r.Code)"
+    Check "F13 no AI key: board search still finds the report" ((Req $na.Jar GET "/app/board?q=NoKey$stamp").Body -match "NoKey$stamp") ""
+
+    # Start the fake AI server and point the app at it.
+    Remove-Item $aiLog -ErrorAction SilentlyContinue
+    $aiProc = Start-Process $jdkJava -ArgumentList "-cp", "`"$(Join-Path $root 'build\web\WEB-INF\classes');$gsonJar`"", "asia.uap.reclaim.smartmatch.FakeAiServer", $aiPort, "`"$aiLog`"" -PassThru -WindowStyle Hidden
+    $up = WaitFor { try { (Invoke-RestMethod "http://127.0.0.1:$aiPort/stats") -match "embed=" } catch { $false } } 15
+    Check "F-setup fake AI server is up on port $aiPort" $up "the server did not start (is build\web\WEB-INF\classes built?)"
+    @("embed.baseUrl=http://127.0.0.1:$aiPort/v1/", "embed.apiKey=test", "embed.model=fake-embed",
+      "rank.baseUrl=http://127.0.0.1:$aiPort/v1/", "rank.apiKey=test", "rank.model=fake-rank", "rank.jsonMode=true",
+      "timeout.ms=3000", "call.delay.ms=50", "daily.cap=100000", "cool.default.ms=1000") | Set-Content $aiConf
+
+    # F13: an invalid key (the provider answers 401). Same result: report saved, no panel, no error.
+    AiMode "401"
+    $r = FileReport $na.Jar "BadKey$stamp" $today "LOST" "provider rejects the key"
+    $bid = ItemId $r
+    Start-Sleep -Seconds 2
+    $r = Req $na.Jar GET "/app/items/view?id=$bid"
+    Check "F13 invalid AI key: report saved, item page has no match panel and no error" `
+        ($bid -gt 0 -and $r.Code -eq 200 -and $r.Body -notmatch "Possible matches" -and $r.Body -notmatch "(?i)exception|stack trace") "id=$bid code=$($r.Code)"
+    AiMode "ok"
+
+    # F10: a LOST and a FOUND report about the same thing get suggestions on both sides; a re-run leaves one row.
+    $sa = Student "sma" "Quentin" "Zorrow"
+    $sb = Student "smb" "Imelda" "Vantage"
+    $sc = Student "smc"
+    $rA = FileReport $sa.Jar "Zebra$stamp calculator" $today "LOST" "silver zebra$stamp scientific calculator"
+    $rB = FileReport $sb.Jar "Zebra$stamp calculator" $today "FOUND" "found zebra$stamp silver calculator near the gate"
+    $idA = ItemId $rA; $idB = ItemId $rB
+    $okA = WaitFor { (Req $sa.Jar GET "/app/items/view?id=$idA").Body -match "Possible matches" }
+    $okB = WaitFor { (Req $sb.Jar GET "/app/items/view?id=$idB").Body -match "Possible matches" }
+    $pageA = (Req $sa.Jar GET "/app/items/view?id=$idA").Body; $pageB = (Req $sb.Jar GET "/app/items/view?id=$idB").Body
+    Check "F10 suggestions appear on both reports of the pair" ($okA -and $okB -and $pageA -match "items/view\?id=$idB" -and $pageB -match "items/view\?id=$idA") "A=$okA B=$okB idA=$idA idB=$idB codeA=$($rA.Code) locA=$($rA.Location) codeB=$($rB.Code)"
+    $before = ([regex]::Matches($pageA, "items/view\?id=$idB")).Count
+    $r1 = Req $sj POST "/staff/reports/rematch" @{ id = $idA }
+    $r2 = Req $sj POST "/staff/reports/rematch" @{ id = $idA }
+    Start-Sleep -Seconds 3
+    $after = ([regex]::Matches((Req $sa.Jar GET "/app/items/view?id=$idA").Body, "items/view\?id=$idB")).Count
+    Check "F10 re-running the match for the same pair leaves one suggestion, not two" ($r1.Code -eq 302 -and $r2.Code -eq 302 -and $before -ge 1 -and $after -eq $before) "before=$before after=$after codes=$($r1.Code),$($r2.Code)"
+
+    # F11: a student sees suggestions only for their own reports; staff see any.
+    Check "F11 owner can open their match panel (200)" ((Req $sa.Jar GET "/app/matches?itemId=$idA").Code -eq 200) ""
+    Check "F11 another student gets 403 for it" ((Req $sc.Jar GET "/app/matches?itemId=$idA").Code -eq 403) ""
+    Check "F11 a student cannot read the panel of the report they were matched with either (403)" ((Req $sa.Jar GET "/app/matches?itemId=$idB").Code -eq 403) ""
+    Check "F11 staff can open any panel (200)" ((Req $sj GET "/app/matches?itemId=$idA").Code -eq 200) ""
+
+    # F9: nothing identifying leaves the server (checked on every captured outbound request body).
+    $sent = (Get-Content $aiLog -Raw) + ""
+    $leaks = @("Quentin", "Zorrow", "Imelda", "Vantage", $sa.Email, $sb.Email, "Smoke Tester") | Where-Object { $sent -match [regex]::Escape($_) }
+    Check "F9 no user name or email appears in any outbound AI request" ($sent.Length -gt 0 -and -not $leaks) "captured $($sent.Length) bytes; leaked: $($leaks -join ', ')"
+
+    # F12: an AI reason is rendered as text, never as markup.
+    AiMode "xss"
+    Req $sj POST "/staff/reports/rematch" @{ id = $idA } | Out-Null
+    $okX = WaitFor { (Req $sa.Jar GET "/app/items/view?id=$idA").Body -match "onerror=alert\(1\)" }
+    $px = (Req $sa.Jar GET "/app/items/view?id=$idA").Body
+    Check "F12 the reason <img src=x onerror=alert(1)> is shown escaped, not as an element" ($okX -and $px -match "&lt;img src=x onerror=alert\(1\)&gt;" -and $px -notmatch "<img src=x") "found=$okX"
+    AiMode "ok"
+
+    # F7: 100 reports in a burst. Every row is saved, each submit returns in under a second, the queue never exceeds 50.
+    $bs = Student "smq"
+    $slow = 0; $notSaved = 0; $sw = [Diagnostics.Stopwatch]::new()
+    1..100 | ForEach-Object {
+        $sw.Restart(); $r = FileReport $bs.Jar "Burst $_ $stamp" $today "FOUND" "burst number $_ token$stamp"; $sw.Stop()
+        if ($sw.ElapsedMilliseconds -ge 1000) { $slow++ }
+        if ($r.Code -ne 302) { $notSaved++ }
+    }
+    $saved = 0
+    1..11 | ForEach-Object { $saved += ([regex]::Matches((Req $bs.Jar GET "/app/reports/mine?page=$_").Body, "Burst \d+ $stamp")).Count }
+    Check "F7 100 reports in a burst: all saved, every submit under 1 s (saved $saved, slow $slow, refused $notSaved)" ($saved -eq 100 -and $slow -eq 0 -and $notSaved -eq 0) ""
+    $st = (Req $dj GET "/admin/smartmatch").Body
+    $hw = if ($st -match 'Queue high-water mark</dt>\s*<dd[^>]*>(\d+)') { [int]$Matches[1] } else { -1 }
+    Check "F7 the match queue never exceeded 50 (high-water $hw)" ($hw -ge 0 -and $hw -le 50) "admin page: /admin/smartmatch missing or has no 'Queue high-water'"
+} finally {
+    if ($aiProc -and -not $aiProc.HasExited) { Stop-Process -Id $aiProc.Id -Force }
+    Remove-Item $aiConf -ErrorAction SilentlyContinue
+    if (Test-Path $aiBackup) { Move-Item $aiBackup $aiConf -Force }
+}
 
 Finish

@@ -1,0 +1,30 @@
+# Copy to <tomcat>\conf\smartmatch.properties (outside the web root; the name is gitignored). Never commit the real file.
+# Remote APIs only: no AI model runs on our server. Every provider below speaks the OpenAI-compatible REST shape,
+# so switching provider is a config change. Without a key, filing, searching and claiming still work; the Smart Match panel is hidden.
+
+# --- Option A: Gemini (free tier, no card). Key from aistudio.google.com ---
+embed.baseUrl=https://generativelanguage.googleapis.com/v1beta/openai/
+embed.apiKey=YOUR_GEMINI_KEY
+embed.model=gemini-embedding-001
+embed.dimensions=768
+rank.baseUrl=https://generativelanguage.googleapis.com/v1beta/openai/
+rank.apiKey=YOUR_GEMINI_KEY
+# Pick a model your AI Studio project lists as free. 2.5 models are closed to new projects.
+rank.model=gemini-3.5-flash-lite
+rank.jsonMode=false
+
+# --- Option B: Groq for ranking (free tier, no card, not used for training) ---
+# rank.baseUrl=https://api.groq.com/openai/v1/
+# rank.apiKey=YOUR_GROQ_KEY
+# rank.model=llama-3.3-70b-versatile
+# rank.jsonMode=true
+
+timeout.ms=8000
+
+# --- Call governor (AiGovernor): every outbound AI request obeys these ---
+# At most one call per call.delay.ms, shared by all threads.
+call.delay.ms=4000
+# Hard cap per calendar day. Past it, calls are refused locally (no request). Size it from your AI Studio limit.
+daily.cap=200
+# A 429 or 503 pauses all calls for the Retry-After seconds, or this long when the response has none.
+cool.default.ms=60000
