@@ -9,25 +9,44 @@
     <link rel="stylesheet" href="${pageContext.request.contextPath}/css/reclaim.css">
 </head>
 <body>
-<nav class="navbar navbar-expand navbar-dark navbar-reclaim mb-4">
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<c:set var="role" value="${sessionScope.currentUser.role}"/>
+<nav class="navbar navbar-expand-md navbar-dark navbar-reclaim mb-4">
     <div class="container">
-        <a class="navbar-brand fw-bold" href="${pageContext.request.contextPath}/app/board">ReClaim</a>
+        <a class="navbar-brand fw-bold" href="${ctx}/app/board">ReClaim</a>
         <c:choose>
             <c:when test="${not empty sessionScope.currentUser}">
-                <ul class="navbar-nav me-auto">
-                    <li class="nav-item"><a class="nav-link" href="${pageContext.request.contextPath}/app/board">Board</a></li>
-                    <li class="nav-item"><a class="nav-link" href="${pageContext.request.contextPath}/app/reports/new">Report an item</a></li>
+                <ul class="navbar-nav me-auto flex-wrap">
+                    <li class="nav-item"><a class="nav-link" href="${ctx}/app/board">Board</a></li>
+                    <c:if test="${role != 'ADMIN'}">
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/app/reports/new">Report an item</a></li>
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/app/reports/mine">My reports</a></li>
+                    </c:if>
+                    <c:if test="${role == 'STUDENT'}">
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/app/claims/mine">My claims</a></li>
+                    </c:if>
+                    <c:if test="${role == 'STAFF'}">
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/staff/reports">Reports</a></li>
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/staff/claims">Claims queue</a></li>
+                    </c:if>
+                    <c:if test="${role == 'ADMIN'}">
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/accounts">Accounts</a></li>
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/reports">Reports</a></li>
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/claims">Claims</a></li>
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/logs">Activity log</a></li>
+                    </c:if>
                 </ul>
                 <span class="navbar-text me-3">Signed in as <strong><c:out value="${sessionScope.currentUser.name}"/></strong>
                     <span class="badge role-badge bg-secondary"><c:out value="${sessionScope.currentUser.roleLabel}"/></span></span>
-                <form method="post" action="${pageContext.request.contextPath}/logout" class="d-inline">
+                <form method="post" action="${ctx}/logout" class="d-inline">
+                    <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
                     <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
                 </form>
             </c:when>
             <c:otherwise>
                 <div class="ms-auto">
-                    <a class="btn btn-outline-light btn-sm" href="${pageContext.request.contextPath}/login">Log in</a>
-                    <a class="btn btn-light btn-sm" href="${pageContext.request.contextPath}/register">Register</a>
+                    <a class="btn btn-outline-light btn-sm" href="${ctx}/login">Log in</a>
+                    <a class="btn btn-light btn-sm" href="${ctx}/register">Register</a>
                 </div>
             </c:otherwise>
         </c:choose>
@@ -45,6 +64,10 @@
         </div>
     </div>
     <c:remove var="flash" scope="session"/>
+</c:if>
+<c:if test="${not empty sessionScope.flashError}">
+    <div class="alert alert-danger" role="alert"><c:out value="${sessionScope.flashError}"/></div>
+    <c:remove var="flashError" scope="session"/>
 </c:if>
 <c:if test="${not empty error}">
     <div class="alert alert-danger"><c:out value="${error}"/></div>

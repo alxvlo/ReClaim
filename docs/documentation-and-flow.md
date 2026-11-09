@@ -1,5 +1,7 @@
 # ReClaim — Project Documentation & Flow (Milestone 1)
 
+> **Milestone 1 snapshot.** Storage, accounts and URLs changed in Milestone 2 (MySQL, roles, claims, staff and admin pages). See `docs/milestone-2.md` and `CLAUDE.md` for the current structure; this file is kept as the M1 description.
+
 This document gives an overview of the website's structure, including a general description of each JSP, Servlet, Filter, Model, DAO and utility file, the test account, and the page-by-page flow of the site. For the acceptance criteria and the list of deferred features see `docs/milestone-1.md`.
 
 ## 1. Project Overview

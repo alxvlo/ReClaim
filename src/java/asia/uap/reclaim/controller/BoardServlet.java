@@ -1,27 +1,44 @@
 package asia.uap.reclaim.controller;
 
 import asia.uap.reclaim.dao.ItemReportDAO;
+import asia.uap.reclaim.model.ReportForm;
 import asia.uap.reclaim.model.ReportType;
-import asia.uap.reclaim.util.SessionData;
+import asia.uap.reclaim.service.ReportService;
+import asia.uap.reclaim.util.TableParams;
+import asia.uap.reclaim.util.Web;
 import java.io.IOException;
+import java.util.Map;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+/** The board: removed reports never show here, not even to staff (they have their own list). */
 @WebServlet("/app/board")
 public class BoardServlet extends HttpServlet {
 
+    private static final Map<String, String> SORTS = Map.of("newest", "r.item_id", "name", "r.item_name", "date", "r.date_lost_found");
+    private final ReportService reports = new ReportService();
+
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        String q = LoginServlet.trim(req.getParameter("q"));
-        ReportType type = ReportType.parse(req.getParameter("type"));
-        ItemReportDAO reports = SessionData.reports(req);
+        ItemReportDAO.Query q = new ItemReportDAO.Query();
+        q.q = Web.param(req, "q");
+        q.type = ReportType.parse(req.getParameter("type"));
+        q.category = Web.param(req, "category");
+        q.status = Web.param(req, "status");
+        q.term = Web.param(req, "term");
+        TableParams t = TableParams.of(req, SORTS, "newest", false);
 
-        req.setAttribute("reports", reports.search(q, type));
-        req.setAttribute("q", q);
-        req.setAttribute("type", type);
+        req.setAttribute("pg", reports.search(q, t));
+        req.setAttribute("base", TableParams.base(req, "q", "type", "category", "status", "term"));
+        req.setAttribute("q", q.q);
+        req.setAttribute("type", q.type);
+        req.setAttribute("category", q.category);
+        req.setAttribute("status", q.status);
+        req.setAttribute("term", q.term);
+        req.setAttribute("form", new ReportForm("", "", "", "", "", "", "")); // supplies the category and term lists
         req.getRequestDispatcher("/WEB-INF/pages/board.jsp").forward(req, resp);
     }
 }

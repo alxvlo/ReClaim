@@ -10,6 +10,11 @@
         <!-- Cookie only: keeps ;jsessionid= out of URLs -->
         <tracking-mode>COOKIE</tracking-mode>
     </session-config>
+    <!-- One friendly page for each status the app raises on purpose; the status code itself is kept -->
+    <error-page><error-code>403</error-code><location>/WEB-INF/pages/error.jsp</location></error-page>
+    <error-page><error-code>404</error-code><location>/WEB-INF/pages/error.jsp</location></error-page>
+    <error-page><error-code>500</error-code><location>/WEB-INF/pages/error.jsp</location></error-page>
+    <error-page><error-code>503</error-code><location>/WEB-INF/pages/error.jsp</location></error-page>
     <!-- Every JSP (and included fragment) is read and served as UTF-8 -->
     <jsp-config>
         <jsp-property-group>

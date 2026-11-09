@@ -31,12 +31,19 @@ public class RegisterForm {
     public List<String> validate() {
         List<String> errors = new ArrayList<>();
         if (email.length() > 120 || !EMAIL.matcher(email).matches()) errors.add("Enter a valid email address.");
+        errors.addAll(nameErrors(firstName, lastName));
+        if (password.length() < 8) errors.add("Password must be at least 8 characters.");
+        if (!password.equals(confirm)) errors.add("Passwords do not match.");
+        return errors;
+    }
+
+    /** Shared with the admin's edit-account form. */
+    public static List<String> nameErrors(String firstName, String lastName) {
+        List<String> errors = new ArrayList<>();
         if (firstName.isEmpty()) errors.add("First name is required.");
         if (firstName.length() > 60) errors.add("First name must be 60 characters or fewer.");
         if (lastName.isEmpty()) errors.add("Last name is required.");
         if (lastName.length() > 60) errors.add("Last name must be 60 characters or fewer.");
-        if (password.length() < 8) errors.add("Password must be at least 8 characters.");
-        if (!password.equals(confirm)) errors.add("Passwords do not match.");
         return errors;
     }
 }

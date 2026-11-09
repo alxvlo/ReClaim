@@ -1,5 +1,10 @@
 # Milestone 1 — MVP (due 2026-10-11 23:59)
 
+> **Superseded in part by Milestone 2 (2026-11-08).** Criteria 15 to 19 and the `ServletContext` wording of 28 describe session and cookie
+> storage, which Milestone 2 deleted when the data moved to MySQL; they are retired (not weakened) and replaced by M2-1 and M2-2 in
+> `docs/superpowers/specs/2026-11-08-m2-final-design.md`. The other criteria still hold and are checked as "M1-n" by `scripts/smoke-m2.ps1`;
+> `scripts/smoke-m1.ps1` was removed because its requests carry no CSRF token. The "Known limits" below describe M1 only.
+
 Assignment: "Build an HTML driven website project using JSP and Servlets. You can use sessions and
 cookies as data storage. Submit your war file and your source code export and relevant documentation."
 

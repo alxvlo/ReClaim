@@ -1,5 +1,7 @@
 # ReClaim — 10-Minute Presentation Guide (Milestone 1)
 
+> **Milestone 1 snapshot.** The storage answers below are superseded: since Milestone 2 all reports live in MySQL and every user sees the same board. See `docs/milestone-2.md`.
+
 Draft, 2026-10-12. Written for presenters who are comfortable with the *idea* of the project but not with the code. Nothing here requires you to read Java aloud. Every technical point comes with a plain-language version you can say as-is, and a "if asked" line for when someone digs deeper.
 
 Assumptions to confirm: three presenters (A, B, C), a live demo on a laptop with Tomcat already running, and a mixed audience (instructor plus classmates). If you are two or four people, merge or split the segments; the time budget stays the same.

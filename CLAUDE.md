@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-ReClaim: campus lost & found web app for IT1311L (UA&P), JSP/Servlet on Tomcat 9. Three submissions: Milestone 1 (current, due 2026-10-11), Milestone 2, Final. Roles: Student, Staff, Admin. Core flow: report → search → claim → verify → resolve.
+ReClaim: campus lost & found web app for IT1311L (UA&P), JSP/Servlet on Tomcat 9 with MySQL. Three submissions: Milestone 1 (submitted 2026-10-11), Milestone 2 (current, due 2026-11-08), Final (Smart Match, see `docs/superpowers/specs/2026-11-08-m2-final-design.md`). Roles: Student, Staff, Admin. Core flow: report → search → claim → verify → resolve.
 
 **Project docs live outside this repo** in `C:\Users\alxvlo\Documents\NetBeansProjects\ReClaim-Project-Details\`. Read them before designing anything beyond M1:
 
@@ -20,12 +20,13 @@ When the guide and proposal disagree, the proposal wins on features, the guide w
 ```powershell
 ant clean dist                         # builds dist\ReClaim.war (the submission artifact); NetBeans: Clean and Build
 copy dist\ReClaim.war <tomcat>\webapps\
-pwsh scripts\smoke-m1.ps1              # acceptance checks against a RUNNING app at http://localhost:8080/ReClaim
-pwsh scripts\smoke-m1.ps1 -BaseUrl http://localhost:8080/ReClaim
-pwsh scripts\smoke-m1.ps1 -FilesOnly   # source-tree checks only, no server needed
+pwsh scripts\smoke-m2.ps1              # acceptance checks against a RUNNING app at http://localhost:8080/ReClaim (needs MySQL)
+pwsh scripts\smoke-m2.ps1 -BaseUrl http://localhost:8080/ReClaim
+pwsh scripts\smoke-m2.ps1 -FilesOnly   # source-tree checks only, no server needed
+pwsh scripts\configure-tomcat.ps1      # one-time: MySQL driver into <tomcat>\lib + jdbc/reclaim pool in <tomcat>\conf\context.xml (hidden password prompt)
 ```
 
-In NetBeans: right-click → Run (deploys to the registered Tomcat 9). There are no unit tests and no linter; `smoke-m1.ps1` is the only check, and it needs the app already deployed and running. It registers a throwaway user per run.
+Database setup is in `docs/milestone-2.md` (`db/setup-local.sql`, `db/schema.sql`, `db/seed.sql`, run as MySQL root). In NetBeans: right-click → Run (deploys to the registered Tomcat 9). There are no unit tests and no linter; `smoke-m2.ps1` is the only check (it includes the surviving M1 checks as "M1-n"), and it needs the app deployed and running with the database up. It registers throwaway users and files throwaway reports in the database on every run.
 
 ## Hard constraints
 
@@ -39,23 +40,26 @@ In NetBeans: right-click → Run (deploys to the registered Tomcat 9). There are
 
 ## Naming (follows the course samples and RateMyProfessor, not the guide)
 
-Root package `asia.uap.reclaim` with `controller` (servlets), `dao`, `model`, `filter`, `util`. JSPs in `WEB-INF/pages/` named snake_case (`report_form.jsp`); shared header/footer in `WEB-INF/includes/`. Classes are noun + role (`UserDAO`, `LoginServlet`, `AuthFilter`), models have no `Bean` suffix.
+Root package `asia.uap.reclaim` with `controller` (servlets), `service`, `dao`, `model`, `filter`, `util`. JSPs in `WEB-INF/pages/` named snake_case (`report_form.jsp`); shared header/footer in `WEB-INF/includes/`. Classes are noun + role (`UserDAO`, `LoginServlet`, `AuthFilter`), models have no `Bean` suffix.
 
-## Architecture (M1 as built)
+## Architecture (M2 as built)
 
-Request path: `AuthFilter` (`/*`, sets UTF-8; `/app/*` requires a `currentUser` session attribute else redirects to `/login`) → servlet → DAO → forward to a JSP under `WEB-INF/pages/` (so JSPs are only reachable via a servlet). All servlets use `@WebServlet`; `web.xml` only sets the 30-minute cookie-only session.
+Request path: `AuthFilter` (`/*`: UTF-8, then a CSRF token check on every POST, then for `/app/*`, `/staff/*`, `/admin/*` a login check and a per-request read of the user's role and suspension state from MySQL; `/staff/*` needs STAFF, `/admin/*` needs ADMIN, else 403; a `DbException` anywhere below becomes a 503 page) → servlet (`controller`) → service (`service`) → stateless DAOs (`dao`, every method takes the `Connection`) → forward to a JSP under `WEB-INF/pages/` (so JSPs are only reachable via a servlet). All servlets use `@WebServlet`; several URLs share one servlet and switch on `getServletPath()` (`ClaimServlet`, `StaffServlet`, `AdminServlet`). `web.xml` sets the 30-minute cookie-only session and the 403/404/500/503 error pages (`pages/error.jsp`).
 
-- **Servlet → DAO directly in M1.** There is no service layer yet. The guide's target is Servlet → Service → DAO, with business rules and the activity-log write in the service on one transaction; introduce services in M2 when claims arrive.
-- **Storage is per browser session, never shared and never in `ServletContext`.** `SessionData` (util) gives each session its own `UserDAO` / `ItemReportDAO` (created on first use, `Serializable`). The demo account (`student@reclaim.test` / `password123`) and four reports are constants in `SeedData`, merged into every search; session report ids start at 100, session user ids at 100. Registration also sets an HttpOnly `reclaim_acct` cookie (30 days) holding that one account (email, names, PBKDF2 hash, never a role: an account read from it is always STUDENT), preloaded when a new session starts so a returning user can log in after the session expires. Logout removes only `currentUser`; data is lost when the session times out. M2 replaces DAO method bodies with MySQL/JDBC (JNDI pool via `META-INF/context.xml`) and the cookie goes away; servlets and JSPs are meant to stay unchanged, so keep DAO signatures stable.
-- **Validation lives in `RegisterForm` / `ReportForm`** (model), not in servlets. A servlet builds the bean, calls `validate()`, and re-renders with `${form.*}` or saves.
+- **Storage is MySQL** (schema in `db/schema.sql`), reached through the Tomcat JNDI pool `jdbc/reclaim`. The pool is defined in `<tomcat>\conf\context.xml` by `scripts/configure-tomcat.ps1`, never in the repo or the WAR, and the MySQL driver lives in `<tomcat>\lib`. Nothing per-user is kept in the session except `currentUser` (`SessionUser`), the CSRF token and one-shot flash messages. Nothing is stored in `ServletContext`. Users are suspended, never deleted; reports are soft-deleted (status REMOVED plus a reason); there is no `DELETE FROM item_reports` or `users` anywhere.
+- **Services own the rules** (`ReportService`, `ClaimService`, `AccountService`). Each public method is one `Db.tx(...)`: the change and its `activity_logs` row use the same connection, so they commit or roll back together. A rule failure is a `RuleException` (message is for the user); servlets catch it and re-render the form or flash an error. Owner-only edits put the rule in the SQL `WHERE` (`reporter_id = ? AND status = 'OPEN'`).
+- **Claim approval locks the item row, then the claim row** (`FOR UPDATE`, in `ClaimService.lock`), so two staff on one item queue instead of deadlocking.
+- **Validation lives in the form beans** (`RegisterForm`, `ReportForm`, `ClaimForm`), not in servlets. A servlet builds the bean, calls `validate()`, and re-renders with `${form.*}` or saves.
 - `SessionUser` (id, name, role) is what goes into the session, never the full `User` with the password hash. Passwords use PBKDF2 in `util/Passwords`.
-- Every `doPost` ends in `sendRedirect` (Post/Redirect/Get).
-- Layout is shared via `WEB-INF/includes/header.jsp` and `footer.jsp`.
+- Tables (accounts, reports, claims, logs) are paged, sorted and filtered through `util/TableParams` (sort keys are a whitelist map, never request text in SQL) and `util/Page`; `includes/pager.jsp` renders the pager.
+- Every `doPost` ends in `sendRedirect` (Post/Redirect/Get), except a failed form, which re-renders. Every form needs `<input type="hidden" name="_csrf" value="${sessionScope.csrf}">`.
+- Layout is shared via `WEB-INF/includes/header.jsp` (role-based nav links) and `footer.jsp`.
 
 ## Conventions and traps
 
-- `docs/milestone-1.md` holds the written acceptance criteria and the deferred list (edit/delete report, My Reports, claims, staff/admin, roles, CSRF, activity log, Smart Match). Update it, and the smoke script, when criteria change; don't quietly drop a check.
+- `docs/milestone-2.md` says how to set up and what exists; the criteria are in `docs/superpowers/specs/2026-11-08-m2-final-design.md`. `docs/milestone-1.md` is kept as history (its storage criteria 15 to 19 are retired). Update the spec and `scripts/smoke-m2.ps1` together when criteria change; don't quietly drop a check.
 - `fmt:formatDate` doesn't handle `java.time` types. Format in the servlet or via a getter.
-- Planned URL prefixes: `/app/*` any user, `/staff/*` STAFF, `/admin/*` ADMIN. Admins don't decide claims. Enforce in the servlet/service as well as hiding buttons.
-- Planned claim approval locks the item row, then the claim row (`FOR UPDATE`) in that order to avoid deadlocks.
+- Admins don't file reports and don't decide claims: enforced in `AuthFilter` (URL prefix), the servlet and the service, not only by hiding buttons.
+- MySQL FULLTEXT: words under 3 characters are not indexed, so `ItemReportDAO.search` falls back to `LIKE` for those queries.
+- A `conf\Catalina\localhost\ReClaim.xml` descriptor left by NetBeans overrides the WAR in `webapps`. Its docBase should be this project's `build\web`.
 - Conventional Commits; branches `<type>/<short-desc>`. Don't push or open PRs without asking.

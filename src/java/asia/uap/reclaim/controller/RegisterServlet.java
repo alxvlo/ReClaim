@@ -1,10 +1,10 @@
 package asia.uap.reclaim.controller;
 
-import asia.uap.reclaim.dao.UserDAO;
 import asia.uap.reclaim.model.RegisterForm;
 import asia.uap.reclaim.model.User;
-import asia.uap.reclaim.util.Passwords;
-import asia.uap.reclaim.util.SessionData;
+import asia.uap.reclaim.service.AccountService;
+import asia.uap.reclaim.util.RuleException;
+import asia.uap.reclaim.util.Web;
 import java.io.IOException;
 import java.util.List;
 import javax.servlet.ServletException;
@@ -16,6 +16,8 @@ import javax.servlet.http.HttpServletResponse;
 @WebServlet("/register")
 public class RegisterServlet extends HttpServlet {
 
+    private final AccountService accounts = new AccountService();
+
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         req.getRequestDispatcher("/WEB-INF/pages/register.jsp").forward(req, resp);
@@ -23,28 +25,26 @@ public class RegisterServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        RegisterForm form = new RegisterForm(LoginServlet.trim(req.getParameter("email")),
-                LoginServlet.trim(req.getParameter("firstName")), LoginServlet.trim(req.getParameter("lastName")),
-                LoginServlet.trim(req.getParameter("password")), LoginServlet.trim(req.getParameter("confirm")));
+        RegisterForm form = new RegisterForm(Web.param(req, "email"), Web.param(req, "firstName"), Web.param(req, "lastName"),
+                Web.param(req, "password"), Web.param(req, "confirm"));
 
         List<String> errors = form.validate();
         User user = null;
         if (errors.isEmpty()) {
-            user = new User(form.getEmail(), form.getFirstName(), form.getLastName(),
-                    Passwords.hash(form.getPassword()), "STUDENT");
-            UserDAO users = SessionData.users(req);
-            if (!users.insert(user)) errors = List.of("That email is already registered.");
+            try {
+                user = accounts.create(form, "STUDENT", null);
+            } catch (RuleException e) {
+                errors = List.of(e.getMessage());
+            }
         }
-
-        if (!errors.isEmpty()) {
+        if (user == null) {
             req.setAttribute("errors", errors);
             req.setAttribute("form", form);
             req.getRequestDispatcher("/WEB-INF/pages/register.jsp").forward(req, resp);
             return;
         }
-        resp.addCookie(SessionData.accountCookie(req, user));
         LoginServlet.logIn(req, user);
-        req.getSession().setAttribute("flash", "Welcome to ReClaim, " + user.getFullName() + "!");
-        resp.sendRedirect(req.getContextPath() + "/app/board");
+        Web.flash(req, "Welcome to ReClaim, " + user.getFullName() + "!");
+        Web.redirect(req, resp, "/app/board");
     }
 }
