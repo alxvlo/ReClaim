@@ -37,4 +37,4 @@ that take the connection. `util.Db.tx` opens the connection from the Tomcat pool
 - Search words under 3 characters are below InnoDB's FULLTEXT minimum, so a query containing one falls back to `LIKE`.
 - Not scripted, checked by hand: data surviving a Tomcat restart (M2-1), the password hash being PBKDF2 in the table (M2-3), the log rolling back when its insert fails (M2-25), and the visual layout and contrast.
 - M2-4 (MySQL stopped) is exercised with the pool missing instead of the service stopped; both raise the same exception path.
-- The Final (Smart Match) is not built yet; its criteria are in the spec.
+- The Final (Smart Match and the evaluation run) is built: setup, behaviour and limits are in `docs/final.md`; its criteria are in the spec.

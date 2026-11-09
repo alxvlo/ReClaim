@@ -1,20 +1,28 @@
 package asia.uap.reclaim.service;
 
+import asia.uap.reclaim.dao.ItemReportDAO;
 import asia.uap.reclaim.dao.MatchDAO;
 import asia.uap.reclaim.model.ItemReport;
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.smartmatch.AiGovernor;
 import asia.uap.reclaim.smartmatch.CompatEmbeddingProvider;
 import asia.uap.reclaim.smartmatch.CompatRankingProvider;
+import asia.uap.reclaim.smartmatch.EvalRun;
+import asia.uap.reclaim.smartmatch.EvalRunner;
 import asia.uap.reclaim.smartmatch.MatchService;
 import asia.uap.reclaim.smartmatch.Report;
+import asia.uap.reclaim.smartmatch.Vectors;
 import asia.uap.reclaim.util.Db;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -44,7 +52,7 @@ public final class SmartMatchService {
             r -> { Thread t = new Thread(r, "smartmatch-worker"); t.setDaemon(true); return t; },
             (r, e) -> DROPPED.incrementAndGet());
 
-    private record Config(MatchService svc, AiGovernor gov, String model, String embedModel, String rankModel) {}
+    private record Config(MatchService svc, AiGovernor gov, String model, String embedModel, String rankModel, int evalReserve, int searchReserve) {}
 
     private static Config config;
     private static long configStamp = Long.MIN_VALUE;
@@ -74,7 +82,8 @@ public final class SmartMatchService {
                 p.getProperty("embed.model"), dims.isEmpty() ? null : Integer.valueOf(dims), timeout, gov);
         CompatRankingProvider rank = new CompatRankingProvider(p.getProperty("rank.baseUrl"), p.getProperty("rank.apiKey"),
                 p.getProperty("rank.model"), Boolean.parseBoolean(p.getProperty("rank.jsonMode", "true")), timeout, gov);
-        return new Config(new MatchService(emb, rank), gov, emb.modelId(), p.getProperty("embed.model"), p.getProperty("rank.model"));
+        return new Config(new MatchService(emb, rank), gov, emb.modelId(), p.getProperty("embed.model"), p.getProperty("rank.model"),
+                Integer.parseInt(p.getProperty("eval.live.reserve", "10")), Integer.parseInt(p.getProperty("search.reserve", "20")));
     }
 
     private static boolean blankKey(String k) { return k == null || k.isBlank() || k.startsWith("YOUR_"); }
@@ -117,6 +126,91 @@ public final class SmartMatchService {
             LOG.warning("smart match failed for item " + id + ": " + ex);
         }
     }
+
+    // ---- Smart Search (/app/search): a student describes an item, one embedding call, cosine against the stored vectors. ----
+
+    /** One result: an OPEN report and how close it is (cosine, 0 to 100). */
+    public record Hit(ItemReport item, long percent) {
+        public ItemReport getItem() { return item; }
+        public long getPercent() { return percent; }
+    }
+
+    // ponytail: in-memory LRU of 200 query vectors (lost on restart); enough for repeat searches and page refreshes.
+    private static final ItemReportDAO ITEMS = new ItemReportDAO();
+    private static final Map<String, float[]> QUERY_VECTORS = Collections.synchronizedMap(new LinkedHashMap<>(16, .75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, float[]> e) { return size() > 200; }
+    });
+
+    /**
+     * The 10 closest OPEN reports of the opposite type, best first; null when the AI was not used (off, below search.reserve,
+     * refused or failed), so the caller falls back to keyword matches. A repeated text costs no call.
+     */
+    public static List<Hit> search(String type, String description, String where, LocalDate around) {
+        Config cfg = config();
+        if (cfg == null) return null;
+        String text = Report.searchText(description, where);
+        String key = cfg.model() + '\n' + text;
+        float[] cached = QUERY_VECTORS.get(key);
+        if (cached == null) {
+            if (cfg.gov().dailyCap() - cfg.gov().used() <= cfg.searchReserve()) return null;   // keep the rest for new reports
+            cached = cfg.svc().tryEmbedText(text);
+            if (cached == null) return null;
+            QUERY_VECTORS.put(key, cached);
+        }
+        float[] q = cached;
+        Map<Integer, float[]> vectors = new HashMap<>();
+        Report searcher = new Report(0, type, "", "", "", "");   // candidates() wants the searcher's type; id 0 excludes nothing
+        Map<Integer, Double> score = new HashMap<>();
+        for (Report r : Db.tx(c -> DAO.candidates(c, searcher, cfg.model(), around, vectors))) score.put(r.id(), Vectors.cosine(q, vectors.get(r.id())));
+        List<Integer> best = score.keySet().stream().sorted((a, b) -> Double.compare(score.get(b), score.get(a))).limit(10).toList();
+        return Db.tx(c -> {
+            List<Hit> out = new ArrayList<>();
+            for (int id : best) {
+                ItemReport item = ITEMS.findById(c, id);
+                if (item != null) out.add(new Hit(item, Math.round(Math.max(0, score.get(id)) * 100)));
+            }
+            return out;
+        });
+    }
+
+    // ---- The evaluation run on /admin/smartmatch. Same governor as live matching; sample data only, never item_reports. ----
+
+    private static final EvalRun EVAL = new EvalRun();
+    private static EvalRunner.Corpus sample;
+
+    private static synchronized EvalRunner.Corpus sample() throws IOException {
+        if (sample == null) sample = EvalRunner.sampleCorpus();
+        return sample;
+    }
+
+    /** What the page shows before Start: can today's AI budget hold the whole run, after the reserve kept for real reports? */
+    public static EvalRunner.Plan evalPlan() {
+        Config cfg = config();
+        if (cfg == null) return new EvalRunner.Plan(false, 0, 0, "Smart Match is off: no AI key is configured, so there is nothing to evaluate.");
+        try {
+            return EvalRunner.plan(EvalRunner.callsLeft(sample(), EVAL.vectors(cfg.model())), cfg.gov().used(), cfg.gov().dailyCap(), cfg.gov().coolRemainingSeconds(), cfg.evalReserve());
+        } catch (IOException e) {
+            return new EvalRunner.Plan(false, 0, 0, "The sample data could not be read.");
+        }
+    }
+
+    /** Null when the run started; otherwise the reason it did not (shown to the admin). Re-checks the plan: a disabled button is only a hint. */
+    public static String startEval() {
+        Config cfg = config();
+        EvalRunner.Plan plan = evalPlan();
+        if (cfg == null || !plan.ok()) return plan.message();
+        try {
+            EvalRunner.Corpus corpus = sample();
+            return EVAL.start((progress, stop) -> EvalRunner.run(cfg.svc(), cfg.gov(), corpus, EVAL.vectors(cfg.model()), cfg.evalReserve(), false, progress, stop))
+                    ? null : "An evaluation run is already going.";
+        } catch (IOException e) {
+            return "The sample data could not be read.";
+        }
+    }
+
+    public static void stopEval() { EVAL.stop(); }
+
+    public static EvalRun.Snapshot evalSnapshot() { return EVAL.snapshot(); }
 
     /** The owner and staff or admin may see an item's suggestions; no other student. */
     public static boolean canSee(SessionUser viewer, ItemReport item) {

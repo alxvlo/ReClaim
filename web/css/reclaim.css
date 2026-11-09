@@ -30,6 +30,10 @@ h1, h2, h3, h4, h5, h6, .navbar-brand { font-family: Georgia, "Times New Roman",
 
 .role-badge { background-color: var(--rc-gold) !important; color: var(--rc-navy); }
 
+/* Smart Search: gold on navy so the AI entry points stand out without a new colour. */
+.ai-badge { background-color: var(--rc-gold); color: var(--rc-navy); }
+.ai-box { border: 2px solid var(--rc-gold); }
+
 .card { background-color: var(--rc-paper); border-color: #ddd3bb; box-shadow: none; }
 .card-footer { background-color: transparent; border-top-color: #ddd3bb; }
 

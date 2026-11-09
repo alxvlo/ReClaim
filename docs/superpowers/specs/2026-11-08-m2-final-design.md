@@ -54,6 +54,7 @@ Written before implementation. "Jar A/B" are separate cookie jars. Roles are see
 12. A report has an academic term (for example `2026-2027 Term 1`), shown on the item page and filterable on the board.
 13. "My Reports" lists only the signed-in user's reports.
 14. Board: `?q=`, `type`, `category`, `status` and `page` combine; pagination shows 10 per page; keyword search uses FULLTEXT, not `LIKE '%x%'`. A search for a word in the description (not the name) finds the item.
+14a. (Added 2026-11-09 after the user saw the board scroll sideways: 1,134 reports gave a pager row of 114 links.) Every pager stays one short row however many pages there are: at most 11 entries (Previous, page 1, a gap, the current page and two on each side, a gap, the last page, Next). From any page, the first, the last and the neighbouring pages are one click away. On a narrow screen the row wraps instead of scrolling sideways.
 
 **Claims**
 15. A student can claim a FOUND, OPEN report they did not file, with an explanation of at least 20 characters. A claim on their own report, on a LOST report, or on a non-OPEN item is refused with a message.
@@ -99,6 +100,34 @@ F13. With the AI key missing or invalid, filing a report, searching, claiming an
 **Live (needs the key; recorded, not asserted)**
 F14. `LiveEval` Stage 1 Recall@10 on the 120-report dataset, end-to-end Recall@3, precision above the 60 threshold, p95 latency. Targets from proposal §6.12: top-3 at least 90%, precision at least 70%, under 5 s per match. Reported honestly even if a target is missed, and written into §6.10 D and §6.12.
 F15. The whole `/admin/smartmatch` evaluation runs to completion on the free tier without tripping the governor's daily cap (the cap is sized for it: about 180 calls).
+
+**Evaluation run on `/admin/smartmatch` (added 2026-11-09, approved in chat; design chosen by an ADHD pass: gate, single-flight background job, shared runner)**
+
+The run is the in-browser form of `LiveEval` (F14/F15). It goes through the same `AiGovernor` as live matching, so it shares the daily cap. Sample data is the two shipped JSON files (60 pairs, 60 distractors = 120 reports, 60 queries, 180 calls); it never reads or writes `item_reports`.
+
+E1. The page shows "need N, only M available" and the Start button is disabled when `daily.cap - callsToday - eval.live.reserve` (default **10**; my first plan said 40, which is wrong: with `daily.cap=200` and 180 calls needed any reserve above 20 could never start; corrected 2026-11-09) is below the 180 calls needed, or a cool-down is active; a forced `POST action=start` in that state is refused with a message and starts nothing.
+E2. While a run is RUNNING a second Start is refused and no second run begins.
+E3. Stop ends the run before the next call (never mid-call) and keeps the partial numbers.
+E4. A 429 or cool-down, the daily cap, or the live reserve being reached ends the run as ABORTED with the partial numbers labelled "incomplete (n of 60 queries)" and the reason; the web run never retries on its own.
+E5. The eval classes import nothing from `asia.uap.reclaim.dao` and call no `Db`; the runner takes a list of `Report`. Source check, runs with `-FilesOnly`.
+E6. `LiveEval` (CLI) and the web run call the same `EvalRunner.run`, so they cannot report different numbers. Source check (`-FilesOnly`) that both call it; `EvalSelfTest` checks its Recall@10, Recall@3, precision and degraded counts against hand-calculated values on a 3-pair corpus; the live smoke check shows a web run makes exactly 120 embedding and 60 ranking calls.
+E7. `db/seed-demo.sql` loads the 120 sample reports (OPEN, 60 LOST and 60 FOUND, no duplicates of the 4 in `seed.sql`), so the board, search and Smart Match have realistic data; it embeds nothing and calls no API.
+E8. `CLAUDE.md`, `docs/milestone-2.md` and `docs/final.md` describe the Final as built; nothing says "not built yet" about a feature that exists.
+E9 (added 2026-11-09, approved in chat: "build around the provider's rate limits so no free-tier usage is wasted"). A run keeps every embedding it got, in memory only (never on disk or in the DB), tied to the embedding model id. The next Start reuses them and makes only the missing embedding calls plus the 60 rankings, and the pre-flight ("need N, only M") counts only those calls. A changed embedding model id starts from nothing. A failed embedding is not kept, so it is tried again. Check (`EvalSelfTest`, 3-pair corpus): a 429 on request 4 ends the first web run with 3 embeddings kept and 12 calls left (6 embeddings + 6 rankings, down from 15); after the cool-down the second run makes exactly 6 embedding and 6 ranking requests and reaches the clean-run numbers (6 queries, Stage-1 6/6, top-3 5/6, complete), so the cut-off cost one wasted request. Rankings are not resumed: a run cut off during ranking repeats them.
+E10 (added 2026-11-09, approved in chat: "proceed with both fixes"). The latency an evaluation reports is the time of the ranking request to the provider only, never the time spent waiting for the governor's next slot. The clean live run of 2026-11-09 reported p50 5997 ms and p95 6496 ms with `call.delay.ms=6000`, i.e. the spacing. Check (`EvalSelfTest`, 3-pair corpus): with 500 ms spacing and a fake ranker that answers after 100 ms, p50 is at least 100 ms and p95 is under 300 ms (it was about 500 ms with the wait included); the counts of E6 are unchanged.
+
+**Smart Search tab (added 2026-11-09, option A approved in chat: "do A")**
+
+The user asked for the AI to be an obvious feature with its own tab, not hidden in menus: a student describes an item (what, where, when) and gets the reports that match. It must not run into the usage limit. Option A: one embedding call per search, compared locally with the vectors already stored for each report, and no ranking call. The text sent to the AI is built in `Report` (the PII boundary) from what the student typed.
+
+S1. Every signed-in role sees a "Smart Search" tab in the navbar that links to `/app/search`, and the board has a "describe it" box that submits to `/app/search`. This holds with or without an AI key.
+S2. With AI on, `/app/search?text=…&type=LOST` makes exactly one embedding request and no ranking request. It lists OPEN reports of the opposite type that have a vector, closest first, each with a "% match". A report of the searcher's own type is never listed.
+S3. Repeating the same search (same text and place) makes no AI request and gives the same first result (an in-memory cache keyed by embedding model and text).
+S4. With no AI key, an invalid key, a refused call or a failed call, the page is still 200 with no error text. It shows keyword matches for the description (any word, best first) under a note that says they are keyword matches.
+S5. The search uses AI only while `daily.cap - callsToday` is above `search.reserve` (default 20), so searches cannot use up the budget that matching new reports needs. At or below that it falls back as in S4 and makes no AI request.
+S6. A date ("when") keeps only reports dated within 14 days either side. An empty description shows the form and makes no AI request. A description over 500 characters is refused with a message and makes no AI request.
+S7. The results page offers "File it as a report" (not for admins), which opens the report form with the type, description, place and date already filled in.
+S8. F9 covers the search too: no searcher's name or email appears in any outbound AI request.
 
 **Not checked by the script:** visual layout and contrast, the real defence-day network, and Gemini's actual free-tier quota at the time (read it in AI Studio and record it in the slides).
 

@@ -127,9 +127,41 @@ $exFile = Join-Path $root "smartmatch.properties.example"
 $exLines = if (Test-Path $exFile) { Get-Content $exFile | Where-Object { $_ -notmatch '^\s*#' } } else { @() }
 Check "F1 smartmatch.properties.example exists, with no localhost AI endpoint" ((Test-Path $exFile) -and -not ($exLines -match 'localhost|127\.0\.0\.1|ollama')) "missing or points at localhost"
 
+# E5: the evaluation (indeed the whole smartmatch package) never reaches the database layer, so it cannot touch real reports
+$pipe = @($java | Where-Object { $_.DirectoryName -like '*\smartmatch' })
+$hits = $pipe | Select-String -Pattern 'reclaim\.dao|\bDb\.|java\.sql'
+Check "E5 the smartmatch package (evaluation included) imports nothing from dao, Db or java.sql" ($pipe.Count -gt 0 -and -not $hits) (HitList $hits)
+# E6: the command line and the admin page run the same loop
+$cliOk = Select-String -Path (Join-Path $root "src\java\asia\uap\reclaim\smartmatch\LiveEval.java") -Pattern 'EvalRunner\.run'
+$svcOk = Select-String -Path (Join-Path $root "src\java\asia\uap\reclaim\service\SmartMatchService.java") -Pattern 'EvalRunner\.run'
+Check "E6 LiveEval and SmartMatchService both run the evaluation through EvalRunner.run" ([bool]$cliOk -and [bool]$svcOk) "one of them has its own loop"
+# E7: the demo data
+$seedFile = Join-Path $root "db\seed-demo.sql"
+$seedText = if (Test-Path $seedFile) { Get-Content $seedFile -Raw } else { "" }
+$lostRows = [regex]::Matches($seedText, "(?m)^ \(\d+, 'LOST', ").Count
+$foundRows = [regex]::Matches($seedText, "(?m)^ \(\d+, 'FOUND', ").Count
+Check "E7 db/seed-demo.sql inserts 60 LOST and 60 FOUND reports and changes nothing else" `
+    ($lostRows -eq 60 -and $foundRows -eq 60 -and $seedText -notmatch '(?im)^\s*(DELETE|DROP|TRUNCATE|UPDATE|ALTER)\b') "lost $lostRows, found $foundRows"
+# E8: the docs say what is built
+$docFiles = @("CLAUDE.md", "docs\milestone-2.md") | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ }
+$stale = Select-String -Path $docFiles -Pattern 'not built yet|not yet built' -CaseSensitive:$false
+Check "E8 CLAUDE.md and docs/milestone-2.md no longer say the Final is not built" (-not $stale) (HitList $stale)
+Check "E8 docs/final.md exists" (Test-Path (Join-Path $root "docs\final.md")) "missing"
+
 if ($FilesOnly) { Finish }
 
 # ---- HTTP checks --------------------------------------------------------------------------------
+# Every report the checks below file would be matched through <tomcat>\conf\smartmatch.properties. A real key there means real
+# provider calls (and real free-tier quota) for throwaway reports, and a backlog that makes the Smart Match checks time out.
+# So the real file is moved aside before the first request and put back at the end (and by the finally below if the script dies).
+$aiConf = Join-Path $TomcatConf "smartmatch.properties"
+$aiBackup = "$aiConf.smoke-backup"
+if (Test-Path $aiBackup) {
+    Write-Host "REFUSING TO RUN: $aiBackup exists, left by an interrupted run. It may be your real config. Restore it by hand (rename it to smartmatch.properties) and run again." -ForegroundColor Red
+    exit 2
+}
+if (Test-Path $aiConf) { Move-Item $aiConf $aiBackup -Force }
+try {
 Remove-Item (Join-Path $tmp "jar-*.txt") -ErrorAction SilentlyContinue
 $stamp = [DateTime]::Now.Ticks
 $pw = "password123"
@@ -325,6 +357,17 @@ $pg = "pgtoken$stamp"
 $p1 = Req $b.Jar GET "/app/board?q=$pg"; $p2 = Req $b.Jar GET "/app/board?q=$pg&page=2"
 $n1 = ([regex]::Matches($p1.Body, 'items/view\?id=')).Count; $n2 = ([regex]::Matches($p2.Body, 'items/view\?id=')).Count
 Check "M2-14 board shows 10 per page, then the rest" ($n1 -eq 10 -and $n2 -eq 2) "page1=$n1 page2=$n2"
+# M2-14a: the pager is a short row however many pages the whole board has (it once printed all 114 links in one row).
+$all = Req $b.Jar GET "/app/board"
+$total = if ($all.Body -match '(\d+) results') { [int]$Matches[1] } else { 0 }
+$last = [math]::Ceiling($total / 10); $mid = [math]::Max(1, [math]::Floor($last / 2))
+$pm = Req $b.Jar GET "/app/board?page=$mid"
+function PagerLinks($body) { ([regex]::Matches($body, 'class="page-item')).Count }
+function Links($body, [int[]]$ns) { -not ($ns | Where-Object { $body -notmatch "[?&;]page=$_&" }) }
+Check "M2-14a board pager stays short (at most 11 entries) with 1, last, and neighbours one click away" `
+    ($last -ge 8 -and (PagerLinks $all.Body) -le 11 -and (PagerLinks $pm.Body) -le 11 -and (Links $all.Body @(2, $last)) -and (Links $pm.Body @(1, ($mid - 1), ($mid + 1), $last))) `
+    "pages=$last entries(p1)=$(PagerLinks $all.Body) entries(p$mid)=$(PagerLinks $pm.Body)"
+Check "M2-14a pager row wraps instead of scrolling sideways" ($all.Body -match 'class="pagination[^"]*flex-wrap') ""
 $r = Req $b.Jar GET "/app/board?q=$pg&type=LOST"
 Check "M2-14 q and type filters combine" ($r.Body -match "No reports match") ""
 $r = Req $b.Jar GET "/app/reports/mine"
@@ -472,7 +515,9 @@ $rows1 = ([regex]::Matches($p1.Body, 'accounts/edit\?id=')).Count
 Check "M2-24 accounts: 10 per page and a page 2" ($rows1 -eq 10 -and $p2.Code -eq 200 -and $p2.Body -match 'accounts/edit\?id=') "rows on page 1: $rows1"
 $asc = Req $dj GET "/admin/accounts?sort=email&dir=asc"
 Check "M2-24 accounts: column sort changes the order" ($asc.Body -ne $p1.Body) "same page for asc and desc"
-$r = Req $dj GET "/admin/accounts?role=STAFF"
+# Sorted by email, descending: staff@reclaim.test stays on page 1 however many newstaff<stamp>@example.com accounts earlier runs left
+# (approved 2026-11-09). An unfiltered list would put student@reclaim.test above it, so the check still catches a broken filter.
+$r = Req $dj GET "/admin/accounts?role=STAFF&sort=email&dir=desc"
 Check "M2-24 accounts: role filter" ($r.Body -match "staff@reclaim.test" -and $r.Body -notmatch "student@reclaim.test") ""
 $r = Req $dj GET "/admin/reports?q=Wallet$stamp"
 Check "M2-24 admin reports show the reporter's name" ($r.Body -match "Finder Alpha") ""
@@ -495,8 +540,6 @@ Check "M2-11 the removal reason is in the log" ((Req $dj GET "/admin/logs?action
 # F1 to F6 and F8 are in scripts\selftest-smartmatch.ps1; F14 and F15 need a real key and are recorded, not asserted.
 $aiPort = 18089
 $aiLog = Join-Path $tmp "fake-ai-requests.log"
-$aiConf = Join-Path $TomcatConf "smartmatch.properties"
-$aiBackup = "$aiConf.smoke-backup"
 $jdkJava = if ($env:JAVA_HOME) { "$env:JAVA_HOME\bin\java.exe" } else { 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin\java.exe' }
 $gsonJar = (Get-ChildItem (Join-Path $root "web\WEB-INF\lib") -Filter "gson-*.jar" | Select-Object -First 1).FullName
 $aiProc = $null
@@ -506,6 +549,12 @@ function WaitFor([scriptblock]$cond, [int]$seconds = 20) {
     [bool](& $cond)
 }
 function AiMode([string]$m) { Invoke-RestMethod "http://127.0.0.1:$aiPort/mode?m=$m" | Out-Null }
+function AiCalls { $s = Invoke-RestMethod "http://127.0.0.1:$aiPort/stats"; if ($s -match 'embed=(\d+) chat=(\d+)') { [int]$Matches[1] + [int]$Matches[2] } else { -1 } }
+function AiConf([int]$cap) {
+    @("embed.baseUrl=http://127.0.0.1:$aiPort/v1/", "embed.apiKey=test", "embed.model=fake-embed-$stamp",
+      "rank.baseUrl=http://127.0.0.1:$aiPort/v1/", "rank.apiKey=test", "rank.model=fake-rank", "rank.jsonMode=true",
+      "timeout.ms=3000", "call.delay.ms=50", "daily.cap=$cap", "cool.default.ms=1000", "eval.live.reserve=10") | Set-Content $aiConf
+}
 try {
     if (Test-Path $aiConf) { Move-Item $aiConf $aiBackup -Force }
 
@@ -518,12 +567,22 @@ try {
         ($nid -gt 0 -and $r.Code -eq 200 -and $r.Body -notmatch "Possible matches" -and $r.Body -notmatch "(?i)exception|stack trace") "id=$nid code=$($r.Code)"
     Check "F13 no AI key: board search still finds the report" ((Req $na.Jar GET "/app/board?q=NoKey$stamp").Body -match "NoKey$stamp") ""
 
+    # S1, S4: the Smart Search tab is there for every role with or without a key; without one it answers with keyword matches.
+    $tab = 'href="[^"]*/app/search"[^>]*>\s*Smart Search'
+    $bd = (Req $na.Jar GET "/app/board").Body
+    Check "S1 student, staff and admin see the Smart Search tab, and the board has a describe-it box that submits to /app/search" `
+        ($bd -match $tab -and $bd -match '<form[^>]*action="[^"]*/app/search"' -and (Req $sj GET "/app/board").Body -match $tab -and (Req $dj GET "/app/board").Body -match $tab) ""
+    $r = Req $na.Jar GET ("/app/search?type=FOUND&text=" + [uri]::EscapeDataString("someone lost NoKey$stamp maybe"))
+    Check "S4 no AI key: Smart Search is 200 with keyword matches (any word, best first) under a 'keyword matches' note, no error" `
+        ($r.Code -eq 200 -and $r.Body -match "items/view\?id=$nid\b" -and ([regex]::Match($r.Body, 'items/view\?id=(\d+)').Groups[1].Value -eq "$nid") -and $r.Body -match "keyword matches" -and $r.Body -notmatch "(?i)exception|stack trace") `
+        "code=$($r.Code) nid=$nid first=$([regex]::Match($r.Body, 'items/view\?id=(\d+)').Groups[1].Value) note=$($r.Body -match 'keyword matches') err=$([regex]::Match($r.Body, '(?i).{60}(exception|stack trace).{30}').Value)"
+
     # Start the fake AI server and point the app at it.
     Remove-Item $aiLog -ErrorAction SilentlyContinue
     $aiProc = Start-Process $jdkJava -ArgumentList "-cp", "`"$(Join-Path $root 'build\web\WEB-INF\classes');$gsonJar`"", "asia.uap.reclaim.smartmatch.FakeAiServer", $aiPort, "`"$aiLog`"" -PassThru -WindowStyle Hidden
     $up = WaitFor { try { (Invoke-RestMethod "http://127.0.0.1:$aiPort/stats") -match "embed=" } catch { $false } } 15
     Check "F-setup fake AI server is up on port $aiPort" $up "the server did not start (is build\web\WEB-INF\classes built?)"
-    @("embed.baseUrl=http://127.0.0.1:$aiPort/v1/", "embed.apiKey=test", "embed.model=fake-embed",
+    @("embed.baseUrl=http://127.0.0.1:$aiPort/v1/", "embed.apiKey=test", "embed.model=fake-embed-$stamp",
       "rank.baseUrl=http://127.0.0.1:$aiPort/v1/", "rank.apiKey=test", "rank.model=fake-rank", "rank.jsonMode=true",
       "timeout.ms=3000", "call.delay.ms=50", "daily.cap=100000", "cool.default.ms=1000") | Set-Content $aiConf
 
@@ -561,6 +620,38 @@ try {
     Check "F11 a student cannot read the panel of the report they were matched with either (403)" ((Req $sa.Jar GET "/app/matches?itemId=$idB").Code -eq 403) ""
     Check "F11 staff can open any panel (200)" ((Req $sj GET "/app/matches?itemId=$idA").Code -eq 200) ""
 
+    # S2, S3, S5 to S7: Smart Search with the fake AI. Zebra B is the only FOUND report with a vector from this run's model.
+    function Calls { $s = Invoke-RestMethod "http://127.0.0.1:$aiPort/stats"; if ($s -match 'embed=(\d+) chat=(\d+)') { [pscustomobject]@{ E = [int]$Matches[1]; C = [int]$Matches[2] } } }
+    function FirstHit($body) { if ($body -match 'items/view\?id=(\d+)') { [int]$Matches[1] } else { 0 } }
+    $sq = "/app/search?type=LOST&where=gate&text=" + [uri]::EscapeDataString("silver zebra$stamp calculator")
+    $k0 = Calls; $s1 = Req $sc.Jar GET $sq; $k1 = Calls
+    Check "S2 one search makes exactly one embedding request and no ranking request; the FOUND match is first with a % match; the LOST report is not listed" `
+        ($s1.Code -eq 200 -and ($k1.E - $k0.E) -eq 1 -and ($k1.C - $k0.C) -eq 0 -and (FirstHit $s1.Body) -eq $idB -and $s1.Body -match '\d+% match' -and $s1.Body -notmatch "items/view\?id=$idA\b" -and $s1.Body -notmatch "keyword matches") `
+        "embeds=$($k1.E - $k0.E) chats=$($k1.C - $k0.C) first=$(FirstHit $s1.Body) idB=$idB"
+    $k2 = Calls; $s2 = Req $sc.Jar GET $sq; $k3 = Calls
+    Check "S3 the same search again makes no AI request and gives the same first result" (($k3.E - $k2.E) -eq 0 -and ($k3.C - $k2.C) -eq 0 -and (FirstHit $s2.Body) -eq $idB) "embeds=$($k3.E - $k2.E) first=$(FirstHit $s2.Body)"
+    $k4 = Calls
+    $sw1 = Req $sc.Jar GET ("$sq&when=" + (Get-Date).AddDays(-30).ToString("yyyy-MM-dd")); $sw2 = Req $sc.Jar GET "$sq&when=$today"
+    $se = Req $sc.Jar GET "/app/search?type=LOST&text="
+    $sl = Req $sc.Jar GET ("/app/search?type=LOST&text=" + ("x" * 501))
+    $k5 = Calls
+    Check "S6 a date 30 days away hides the match and the report's own date keeps it" ($sw1.Code -eq 200 -and $sw1.Body -notmatch "items/view\?id=$idB\b" -and (FirstHit $sw2.Body) -eq $idB) ""
+    Check "S6 an empty description shows the form, one over 500 characters is refused with a message, and none of these calls the AI" `
+        ($se.Code -eq 200 -and $se.Body -match 'name="text"' -and $se.Body -notmatch '% match' -and $sl.Code -eq 200 -and $sl.Body -match "500 characters" -and ($k5.E - $k4.E) -eq 0 -and ($k5.C - $k4.C) -eq 0) "calls=$($k5.E - $k4.E)"
+    $fileLink = if ($s1.Body -match 'href="([^"]*/app/reports/new\?[^"]*)"') { [Net.WebUtility]::HtmlDecode($Matches[1]) -replace '^.*?/app/', '/app/' } else { "" }
+    $pf = if ($fileLink) { (Req $sc.Jar GET $fileLink).Body } else { "" }
+    Check "S7 'File it as a report' opens the report form with the description and place filled in" `
+        ($pf -match "silver zebra$stamp calculator</textarea>" -and $pf -match 'name="location"[^>]*value="gate"' -and $pf -match 'value="LOST" checked') "link=$fileLink"
+    Check "S7 admins are not offered 'File it as a report'" ((Req $dj GET $sq).Body -notmatch "/app/reports/new\?") ""
+    # S5: daily.cap 15 is not above search.reserve (20): keyword matches and no AI request. A new text, so the cache cannot answer.
+    AiConf 15
+    $k6 = Calls
+    $s5 = Req $sc.Jar GET ("/app/search?type=LOST&text=" + [uri]::EscapeDataString("zebra$stamp silver"))
+    $k7 = Calls
+    Check "S5 at or below search.reserve the search falls back to keyword matches and makes no AI request" `
+        (($k7.E - $k6.E) -eq 0 -and ($k7.C - $k6.C) -eq 0 -and $s5.Body -match "keyword matches" -and (FirstHit $s5.Body) -eq $idB) "calls=$($k7.E - $k6.E) first=$(FirstHit $s5.Body)"
+    AiConf 100000
+
     # F9: nothing identifying leaves the server (checked on every captured outbound request body).
     $sent = (Get-Content $aiLog -Raw) + ""
     $leaks = @("Quentin", "Zorrow", "Imelda", "Vantage", $sa.Email, $sb.Email, "Smoke Tester") | Where-Object { $sent -match [regex]::Escape($_) }
@@ -588,10 +679,65 @@ try {
     $st = (Req $dj GET "/admin/smartmatch").Body
     $hw = if ($st -match 'Queue high-water mark</dt>\s*<dd[^>]*>(\d+)') { [int]$Matches[1] } else { -1 }
     Check "F7 the match queue never exceeded 50 (high-water $hw)" ($hw -ge 0 -and $hw -le 50) "admin page: /admin/smartmatch missing or has no 'Queue high-water'"
+
+    # ---- The evaluation run (E1 to E4, E6, E9) --------------------------------------------------------
+    # Let the F7 burst finish matching so it cannot add calls to the counts below.
+    $quiet = WaitFor { $a = AiCalls; Start-Sleep -Seconds 3; $a -eq (AiCalls) } 240
+    Check "E-setup the match queue has drained before the evaluation checks" $quiet "calls were still arriving after 240 s"
+
+    # E1: cap 100 minus the reserve of 10 leaves 90, below the 180 calls needed: the page says so and a forced POST starts nothing.
+    AiConf 100
+    $pg = (Req $dj GET "/admin/smartmatch").Body
+    Check "E1 cap 100: the page says 'Need 180 calls, only 90 available' and the Start button is disabled" `
+        ($pg -match "Need 180 calls, only 90 available" -and $pg -match '<button[^>]*disabled[^>]*>Start evaluation') ""
+    $c0 = AiCalls
+    $rf = Req $dj POST "/admin/smartmatch" @{ action = "start" }
+    $pg = (Req $dj GET "/admin/smartmatch").Body
+    Check "E1 a forced POST start is refused: no AI call is made and nothing is running" `
+        ($rf.Code -eq 302 -and $pg -notmatch "Running:" -and $pg -notmatch "Result:" -and (AiCalls) -eq $c0) "calls $c0 -> $(AiCalls)"
+    # Access: CSRF token, student, staff.
+    Check "E-access POST /admin/smartmatch without a CSRF token is 403" ((Raw $dj POST "/admin/smartmatch" @{ action = "start" }).Code -eq 403) ""
+    Check "E-access a student and a staff user get 403 on POST /admin/smartmatch" `
+        ((Req $sa.Jar POST "/admin/smartmatch" @{ action = "start" }).Code -eq 403 -and (Req $sj POST "/admin/smartmatch" @{ action = "start" }).Code -eq 403) ""
+
+    # E2, E4, E6: with room in the budget a run starts; a second Start is refused; it finishes with 120 + 60 calls and no more.
+    AiConf 100000
+    $pg = (Req $dj GET "/admin/smartmatch").Body
+    Check "E1 plenty of budget: the page says '180 calls needed' and Start is enabled" ($pg -match "180 calls needed" -and $pg -notmatch '<button[^>]*disabled[^>]*>Start evaluation') ""
+    $c1 = AiCalls
+    function BoardIds { ([regex]::Matches((Req $dj GET "/app/board").Body, 'items/view\?id=(\d+)') | ForEach-Object { $_.Groups[1].Value }) -join "," }
+    $boardBefore = BoardIds
+    Req $dj POST "/admin/smartmatch" @{ action = "start" } | Out-Null
+    Req $dj POST "/admin/smartmatch" @{ action = "start" } | Out-Null
+    $pg = (Req $dj GET "/admin/smartmatch").Body
+    Check "E2 a second Start while the run is going is refused ('already going') and the first keeps running" ($pg -match "already going" -and ($pg -match "Running:" -or $pg -match "Result:")) ""
+    $done = WaitFor { (Req $dj GET "/admin/smartmatch").Body -match "Result: all 60 queries" } 180
+    $pg = (Req $dj GET "/admin/smartmatch").Body
+    Check "E6 the run finishes with all 60 queries and shows the measures against their targets" `
+        ($done -and $pg -match "recall@10" -and $pg -match "at least 90%" -and $pg -match "at least 70%" -and $pg -match "under 5000 ms") "finished=$done"
+    Check "E6 exactly 180 AI calls were made: 120 embeddings and 60 rankings, none wasted (made $((AiCalls) - $c1))" (((AiCalls) - $c1) -eq 180) ""
+    Check "E5 the evaluation added no report: the board lists the same items before and after the run" `
+        ($boardBefore -ne "" -and $boardBefore -eq (BoardIds)) "before [$boardBefore] after [$(BoardIds)]"
+
+    # E9: the 120 embeddings are kept in memory for this model (the fake model id carries $stamp, so every smoke run starts clean).
+    Check "E9 after a full run the page says '60 calls needed': only the rankings are left, the embeddings are reused" ((Req $dj GET "/admin/smartmatch").Body -match "\b60 calls needed") ""
+
+    # E3 and E4: Stop ends the run before the next call and keeps the partial numbers, labelled incomplete.
+    $c2 = AiCalls
+    Req $dj POST "/admin/smartmatch" @{ action = "start" } | Out-Null
+    Req $dj POST "/admin/smartmatch" @{ action = "stop" } | Out-Null
+    $stopped = WaitFor { (Req $dj GET "/admin/smartmatch").Body -match "incomplete \(\d+ of 60 queries\)" } 60
+    $pg = (Req $dj GET "/admin/smartmatch").Body
+    Check "E3 Stop: the run ends as 'incomplete (n of 60 queries)' with the reason, after far fewer than 180 calls (made $((AiCalls) - $c2))" `
+        ($stopped -and $pg -match "stopped by an admin" -and ((AiCalls) - $c2) -lt 30) "stopped=$stopped"
 } finally {
     if ($aiProc -and -not $aiProc.HasExited) { Stop-Process -Id $aiProc.Id -Force }
     Remove-Item $aiConf -ErrorAction SilentlyContinue
     if (Test-Path $aiBackup) { Move-Item $aiBackup $aiConf -Force }
+}
+} finally {
+    # Safety net for the outer try above: if the script died before the Smart Match section's own finally, put the real config back.
+    if (Test-Path $aiBackup) { Remove-Item $aiConf -ErrorAction SilentlyContinue; Move-Item $aiBackup $aiConf -Force }
 }
 
 Finish

@@ -29,7 +29,9 @@ public class ReportFormServlet extends HttpServlet {
             return;
         }
         if (!isEdit(req)) {
-            showForm(req, resp, new ReportForm(req.getParameter("type"), "", "", "", "", "", ""), 0);
+            // Smart Search's "File it as a report" passes what the student already typed.
+            showForm(req, resp, new ReportForm(req.getParameter("type"), "", "", Web.param(req, "description"), Web.param(req, "location"),
+                    Web.param(req, "dateLostFound"), ""), 0);
             return;
         }
         ItemReport item = reports.view(me, Web.id(req, "id"));

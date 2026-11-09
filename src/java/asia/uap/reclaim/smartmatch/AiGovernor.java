@@ -34,19 +34,28 @@ public final class AiGovernor {
         this.delayNanos = delayMs * 1_000_000; this.dailyCap = dailyCap; this.defaultCoolNanos = defaultCoolMs * 1_000_000;
     }
 
-    /** call.delay.ms (default 4000), daily.cap (default 200), cool.default.ms (default 60000). */
+    /** call.delay.ms (default 6000), daily.cap (default 200), cool.default.ms (default 60000). */
     public static AiGovernor fromProperties(Properties p) {
-        return new AiGovernor(Long.parseLong(p.getProperty("call.delay.ms", "4000")),
+        return new AiGovernor(Long.parseLong(p.getProperty("call.delay.ms", "6000")),
                 Integer.parseInt(p.getProperty("daily.cap", "200")),
                 Long.parseLong(p.getProperty("cool.default.ms", "60000")));
     }
 
     public int used() { return LocalDate.now().equals(day) ? used : 0; }
     public int dailyCap() { return dailyCap; }
-    /** Seconds left of a rate-limit cool-down, 0 when calls are allowed. */
-    public long coolRemainingSeconds() { return cooling ? Math.max(0, (coolUntil - System.nanoTime()) / 1_000_000_000) : 0; }
+    /** Seconds left of a rate-limit cool-down, rounded up (a cool-down with 0.4 s left is still a cool-down); 0 when calls are allowed. */
+    public long coolRemainingSeconds() {
+        long left = coolUntil - System.nanoTime();
+        return cooling && left > 0 ? (left + 999_999_999L) / 1_000_000_000L : 0;
+    }
+
+    private static final ThreadLocal<Long> LAST_CALL_NANOS = ThreadLocal.withInitial(() -> 0L);
+
+    /** How long this thread's last request took on the wire, without the wait for its slot; 0 if it was refused (E10). */
+    public long lastCallMs() { return LAST_CALL_NANOS.get() / 1_000_000; }
 
     public <T> T call(Callable<T> c) throws Exception {
+        LAST_CALL_NANOS.set(0L);
         lock.lockInterruptibly();
         try {
             if (cooling && System.nanoTime() - coolUntil < 0) throw new Refused("cooling down after a rate limit");
@@ -58,12 +67,14 @@ public final class AiGovernor {
             if (wait > 0) Thread.sleep(wait / 1_000_000, (int) (wait % 1_000_000));
             nextAllowed = System.nanoTime() + delayNanos;
             used++;
+            long start = System.nanoTime();
             try { return c.call(); }
             catch (RateLimited e) {
                 coolUntil = System.nanoTime() + (e.retryAfterMs >= 0 ? e.retryAfterMs * 1_000_000 : defaultCoolNanos);
                 cooling = true;
                 throw e;
             }
+            finally { LAST_CALL_NANOS.set(System.nanoTime() - start); }
         } finally { lock.unlock(); }
     }
 }

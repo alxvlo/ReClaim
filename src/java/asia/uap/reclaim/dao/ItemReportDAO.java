@@ -28,6 +28,8 @@ public class ItemReportDAO {
         public int reporterId;          // 0 = anyone
         public boolean includeRemoved;  // staff and admin only
         public boolean flaggedOnly;
+        public boolean anyWord;         // Smart Search fallback: any word may match, best match first
+        public LocalDate around;        // null = any date, else within 14 days either side
     }
 
     public int insert(Connection c, int reporterId, ReportType type, String name, String category, String description,
@@ -145,8 +147,22 @@ public class ItemReportDAO {
         if (!f.status.isEmpty()) { where.append(" AND r.status = ?"); args.add(f.status); }
         if (!f.term.isEmpty()) { where.append(" AND r.academic_term = ?"); args.add(f.term); }
         if (f.flaggedOnly) where.append(" AND r.is_flagged = 1");
+        if (f.around != null) {
+            where.append(" AND r.date_lost_found BETWEEN ? AND ?");
+            args.add(java.sql.Date.valueOf(f.around.minusDays(14)));
+            args.add(java.sql.Date.valueOf(f.around.plusDays(14)));
+        }
         String[] words = f.q.replaceAll("[^\\p{L}\\p{N}]+", " ").trim().split(" ");
-        if (!words[0].isEmpty()) {
+        String relevance = null;   // anyWord: the boolean query, which also orders the rows
+        if (f.anyWord) {
+            StringBuilder any = new StringBuilder();
+            for (String w : words) if (w.length() >= 3) any.append(w).append("* ");   // shorter words are not indexed
+            if (any.length() > 0) {
+                relevance = any.toString().trim();
+                where.append(" AND MATCH(r.item_name, r.description, r.location) AGAINST (? IN BOOLEAN MODE)");
+                args.add(relevance);
+            }
+        } else if (!words[0].isEmpty()) {
             boolean indexable = true;
             for (String w : words) indexable &= w.length() >= 3;
             if (indexable) {
@@ -170,10 +186,12 @@ public class ItemReportDAO {
             }
         }
         List<ItemReport> rows = new ArrayList<>();
-        String order = f.flaggedOnly || f.includeRemoved ? " ORDER BY r.is_flagged DESC, " + t.getOrderBy().substring(10)
+        String order = relevance != null ? " ORDER BY MATCH(r.item_name, r.description, r.location) AGAINST (? IN BOOLEAN MODE) DESC"
+                : f.flaggedOnly || f.includeRemoved ? " ORDER BY r.is_flagged DESC, " + t.getOrderBy().substring(10)
                 : t.getOrderBy();
         try (PreparedStatement ps = c.prepareStatement("SELECT " + COLS + FROM + where + order + ", r.item_id DESC LIMIT ? OFFSET ?")) {
             List<Object> all = new ArrayList<>(args);
+            if (relevance != null) all.add(relevance);
             all.add(t.getSize());
             all.add(t.getOffset());
             Sql.bind(ps, all);

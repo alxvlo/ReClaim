@@ -18,6 +18,7 @@
             <c:when test="${not empty sessionScope.currentUser}">
                 <ul class="navbar-nav me-auto flex-wrap">
                     <li class="nav-item"><a class="nav-link" href="${ctx}/app/board">Board</a></li>
+                    <li class="nav-item"><a class="nav-link nav-ai" href="${ctx}/app/search">Smart Search <span class="badge ai-badge">AI</span></a></li>
                     <c:if test="${role != 'ADMIN'}">
                         <li class="nav-item"><a class="nav-link" href="${ctx}/app/reports/new">Report an item</a></li>
                         <li class="nav-item"><a class="nav-link" href="${ctx}/app/reports/mine">My reports</a></li>

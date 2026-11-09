@@ -10,4 +10,9 @@ public record Report(int id, String type, String name, String category, String d
         if (location != null && !location.isBlank()) sb.append(" Location: ").append(location).append('.');
         return sb.toString();
     }
+
+    /** Smart Search: the only other string that leaves the server, from what the student typed (no account data). */
+    public static String searchText(String description, String where) {
+        return description + (where == null || where.isBlank() ? "" : " Location: " + where + ".");
+    }
 }

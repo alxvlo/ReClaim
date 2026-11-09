@@ -9,6 +9,15 @@
     </c:if>
 </div>
 
+<form method="get" action="${ctx}/app/search" class="card card-body ai-box mb-4">
+    <label for="aiText" class="form-label fw-semibold mb-2">Lost something? Describe it and Smart Search <span class="badge ai-badge">AI</span> finds the closest found items.</label>
+    <div class="d-flex flex-column flex-md-row gap-2">
+        <input type="hidden" name="type" value="LOST">
+        <input type="text" class="form-control" id="aiText" name="text" maxlength="500" required placeholder="e.g. black umbrella with a wooden handle, left in the library">
+        <button type="submit" class="btn btn-primary text-nowrap">Find matches</button>
+    </div>
+</form>
+
 <form method="get" action="${ctx}/app/board" class="row g-2 mb-4">
     <div class="col-md-4">
         <input type="search" class="form-control" name="q" placeholder="Search name, description or location" value="<c:out value='${q}'/>">

@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -73,15 +74,26 @@ public class MatchDAO {
      * ponytail: newest 500 only; an indexed prefilter (date window, FULLTEXT) if the board ever outgrows that.
      */
     public List<Report> candidates(Connection c, Report source, String model, Map<Integer, float[]> vectorsOut) throws SQLException {
+        return candidates(c, source, model, null, vectorsOut);
+    }
+
+    /** As above; a non-null {@code around} (Smart Search's "when") keeps only reports dated within 14 days of it. */
+    public List<Report> candidates(Connection c, Report source, String model, LocalDate around, Map<Integer, float[]> vectorsOut)
+            throws SQLException {
         String opposite = "LOST".equals(source.type()) ? "FOUND" : "LOST";
         List<Report> out = new ArrayList<>();
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT item_id, report_type, item_name, category, description, location, embedding FROM item_reports "
                 + "WHERE status = 'OPEN' AND report_type = ? AND item_id <> ? AND embedding_model = ? AND embedding IS NOT NULL "
+                + (around == null ? "" : "AND date_lost_found BETWEEN ? AND ? ")
                 + "ORDER BY item_id DESC LIMIT 500")) {
             ps.setString(1, opposite);
             ps.setInt(2, source.id());
             ps.setString(3, model);
+            if (around != null) {
+                ps.setDate(4, java.sql.Date.valueOf(around.minusDays(14)));
+                ps.setDate(5, java.sql.Date.valueOf(around.plusDays(14)));
+            }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Report r = map(rs);

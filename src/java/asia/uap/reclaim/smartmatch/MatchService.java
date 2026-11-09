@@ -20,6 +20,12 @@ public final class MatchService {
         catch (Exception e) { LOG.warning("embed failed for item " + r.id() + ": " + e.getMessage()); return null; }
     }
 
+    /** Smart Search: one embedding call for a {@link Report#searchText}; null if it fails or the governor refuses it. */
+    public float[] tryEmbedText(String text) {
+        try { return embedder.embed(text); }
+        catch (Exception e) { LOG.warning("search embed failed: " + e.getMessage()); return null; }
+    }
+
     /** vector is null when the embedding call failed or was refused; store the hash only together with a non-null vector. */
     public record Embedded(float[] vector, String hash) {}
 
