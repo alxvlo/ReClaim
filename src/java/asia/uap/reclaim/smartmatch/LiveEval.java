@@ -54,8 +54,15 @@ public final class LiveEval {
                         .sorted((x, y) -> Double.compare(Vectors.cosine(sv, V.get(y.id())), Vectors.cosine(sv, V.get(x.id())))).limit(10).toList();
                 if (s1.stream().anyMatch(c -> c.id() == truth)) s1hit++;
             }
-            long t = System.nanoTime();
-            List<Suggestion> out = svc.match(src, sv, cands, V);
+            // The eval measures the model, not the rate limit: wait out a cool-down, and retry once if this very query hit the 429.
+            // (The app itself refuses during a cool-down; that is the governor doing its job.)
+            List<Suggestion> out; long t;
+            int attempt = 0;
+            do {
+                while (gov.coolRemainingSeconds() > 0) Thread.sleep(1000);
+                t = System.nanoTime();
+                out = svc.match(src, sv, cands, V);
+            } while (!out.isEmpty() && out.get(0).confidence() == null && gov.coolRemainingSeconds() > 0 && ++attempt < 2);
             lat.add((System.nanoTime() - t) / 1_000_000);
             if (!out.isEmpty() && out.get(0).confidence() == null) degraded++;
             if (out.stream().limit(3).anyMatch(s -> s.matchedId() == truth)) top3++;
