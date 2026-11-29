@@ -166,7 +166,7 @@ public final class SmartMatchService {
 
     /** The owner and staff or admin may see an item's suggestions; no other student. */
     public static boolean canSee(SessionUser viewer, ItemReport item) {
-        return item.getReporterId() == viewer.getId() || ReportService.isStaff(viewer) || ReportService.isAdmin(viewer);
+        return item.getReporterId() == viewer.getId() || !viewer.isStudent();
     }
 
     public static List<MatchDAO.Row> panel(int itemId) {

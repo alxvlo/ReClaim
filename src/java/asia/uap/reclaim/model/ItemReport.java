@@ -45,6 +45,7 @@ public class ItemReport {
     public boolean isVerified() { return verified; }
     public void setVerified(boolean verified) { this.verified = verified; }
     public boolean isFlagged() { return flagged; }
+    public boolean isRemoved() { return "REMOVED".equals(status); }
     public void setFlagged(boolean flagged) { this.flagged = flagged; }
 
     // fmt:formatDate cannot format java.time types

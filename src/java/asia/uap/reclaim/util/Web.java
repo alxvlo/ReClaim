@@ -1,5 +1,7 @@
 package asia.uap.reclaim.util;
 
+import asia.uap.reclaim.dao.ItemReportDAO;
+import asia.uap.reclaim.model.ItemReport;
 import asia.uap.reclaim.model.SessionUser;
 import java.io.IOException;
 import javax.servlet.http.HttpServletRequest;
@@ -29,6 +31,12 @@ public final class Web {
 
     public static SessionUser user(HttpServletRequest req) {
         return (SessionUser) req.getSession().getAttribute("currentUser");
+    }
+
+    /** The report as the signed-in user may see it, or null: a removed report is hidden from students (staff and admin still see it). */
+    public static ItemReport item(HttpServletRequest req, int id) {
+        ItemReport r = Db.tx(c -> new ItemReportDAO().findById(c, id));
+        return r == null || (r.isRemoved() && user(req).isStudent()) ? null : r;
     }
 
     /** One-shot green message, shown once by header.jsp. */

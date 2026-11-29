@@ -3,7 +3,7 @@ package asia.uap.reclaim.controller;
 import asia.uap.reclaim.dao.ItemReportDAO;
 import asia.uap.reclaim.model.ReportForm;
 import asia.uap.reclaim.model.ReportType;
-import asia.uap.reclaim.service.ReportService;
+import asia.uap.reclaim.util.Db;
 import asia.uap.reclaim.util.TableParams;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
@@ -19,7 +19,7 @@ import javax.servlet.http.HttpServletResponse;
 public class BoardServlet extends HttpServlet {
 
     private static final Map<String, String> SORTS = Map.of("newest", "r.item_id", "name", "r.item_name", "date", "r.date_lost_found");
-    private final ReportService reports = new ReportService();
+    private final ItemReportDAO reports = new ItemReportDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -31,7 +31,7 @@ public class BoardServlet extends HttpServlet {
         q.term = Web.param(req, "term");
         TableParams t = TableParams.of(req, SORTS, "newest", false);
 
-        req.setAttribute("pg", reports.search(q, t));
+        req.setAttribute("pg", Db.tx(c -> reports.search(c, q, t)));
         req.setAttribute("base", TableParams.base(req, "q", "type", "category", "status", "term"));
         req.setAttribute("q", q.q);
         req.setAttribute("type", q.type);

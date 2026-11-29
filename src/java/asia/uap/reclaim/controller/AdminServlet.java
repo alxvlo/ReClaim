@@ -1,12 +1,13 @@
 package asia.uap.reclaim.controller;
 
 import asia.uap.reclaim.dao.ActivityLogDAO;
+import asia.uap.reclaim.dao.ClaimDAO;
+import asia.uap.reclaim.dao.UserDAO;
 import asia.uap.reclaim.model.RegisterForm;
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.model.User;
-import asia.uap.reclaim.service.AccountService;
-import asia.uap.reclaim.service.ClaimService;
 import asia.uap.reclaim.util.Db;
+import asia.uap.reclaim.util.Passwords;
 import asia.uap.reclaim.util.RuleException;
 import asia.uap.reclaim.util.TableParams;
 import asia.uap.reclaim.util.Web;
@@ -20,7 +21,10 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** Admin portal: accounts (create, edit, suspend), a read-only claims list and the activity log. AuthFilter keeps /admin/* to ADMIN. */
+/**
+ * Admin portal: accounts (create, edit, suspend), a read-only claims list and the activity log. AuthFilter keeps /admin/* to ADMIN.
+ * Accounts are never deleted. Each change and its activity-log row are one transaction (Db.tx).
+ */
 @WebServlet({"/admin/accounts", "/admin/accounts/new", "/admin/accounts/edit", "/admin/accounts/toggle", "/admin/claims", "/admin/logs"})
 public class AdminServlet extends HttpServlet {
 
@@ -36,16 +40,17 @@ public class AdminServlet extends HttpServlet {
             "REPORT_UNVERIFIED", "REPORT_FLAGGED", "REPORT_UNFLAGGED", "CLAIM_CREATED", "CLAIM_UPDATED", "CLAIM_CANCELLED",
             "CLAIM_APPROVED", "CLAIM_REJECTED", "CLAIM_AUTO_REJECTED");
 
-    private final AccountService accounts = new AccountService();
-    private final ClaimService claims = new ClaimService();
-    private final ActivityLogDAO logs = new ActivityLogDAO();
+    private final UserDAO users = new UserDAO();
+    private final ClaimDAO claims = new ClaimDAO();
+    private final ActivityLogDAO log = new ActivityLogDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         switch (req.getServletPath()) {
             case "/admin/accounts": {
                 String q = Web.param(req, "q"), role = Web.param(req, "role"), active = Web.param(req, "active");
-                req.setAttribute("pg", accounts.list(q, role, active, TableParams.of(req, ACCOUNT_SORTS, "name", true)));
+                TableParams t = TableParams.of(req, ACCOUNT_SORTS, "name", true);
+                req.setAttribute("pg", Db.tx(c -> users.search(c, q, role, active, t)));
                 req.setAttribute("base", TableParams.base(req, "q", "role", "active"));
                 req.setAttribute("q", q);
                 req.setAttribute("role", role);
@@ -59,7 +64,8 @@ public class AdminServlet extends HttpServlet {
                 forward(req, resp, "account_form");
                 return;
             case "/admin/accounts/edit": {
-                User u = accounts.find(Web.id(req, "id"));
+                int id = Web.id(req, "id");
+                User u = Db.tx(c -> users.findById(c, id));
                 if (u == null) { resp.sendError(HttpServletResponse.SC_NOT_FOUND); return; }
                 req.setAttribute("account", u);
                 req.setAttribute("roles", ROLES);
@@ -68,7 +74,8 @@ public class AdminServlet extends HttpServlet {
             }
             case "/admin/claims": {
                 String q = Web.param(req, "q"), status = Web.param(req, "status");
-                req.setAttribute("pg", claims.search(0, status, q, TableParams.of(req, CLAIM_SORTS, "newest", false)));
+                TableParams t = TableParams.of(req, CLAIM_SORTS, "newest", false);
+                req.setAttribute("pg", Db.tx(c -> claims.search(c, 0, status, q, t)));
                 req.setAttribute("base", TableParams.base(req, "q", "status"));
                 req.setAttribute("q", q);
                 req.setAttribute("status", status);
@@ -77,7 +84,8 @@ public class AdminServlet extends HttpServlet {
             }
             case "/admin/logs": {
                 String q = Web.param(req, "q"), action = Web.param(req, "action"), entity = Web.param(req, "entity");
-                req.setAttribute("pg", Db.tx(c -> logs.search(c, q, action, entity, TableParams.of(req, LOG_SORTS, "time", false))));
+                TableParams t = TableParams.of(req, LOG_SORTS, "time", false);
+                req.setAttribute("pg", Db.tx(c -> log.search(c, q, action, entity, t)));
                 req.setAttribute("base", TableParams.base(req, "q", "action", "entity"));
                 req.setAttribute("q", q);
                 req.setAttribute("action", action);
@@ -95,10 +103,17 @@ public class AdminServlet extends HttpServlet {
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         SessionUser me = Web.user(req);
         String path = req.getServletPath();
-        String role = Web.param(req, "role");
-        if (path.equals("/admin/accounts/toggle")) {
+        int id = Web.id(req, "id");
+        if (path.equals("/admin/accounts/toggle")) {   // suspend an active account or reactivate a suspended one
             try {
-                accounts.toggle(me, Web.id(req, "id"));
+                Db.tx(c -> {
+                    if (id == me.getId()) throw new RuleException("You cannot suspend your own account.");
+                    User u = users.findById(c, id);
+                    if (u == null) throw new RuleException("Account not found.");
+                    users.setActive(c, id, !u.isActive());
+                    log.insert(c, me.getId(), u.isActive() ? "USER_SUSPENDED" : "USER_REACTIVATED", "USER", id, u.getEmail());
+                    return null;
+                });
                 Web.flash(req, "Account updated.");
             } catch (RuleException e) {
                 Web.flashError(req, e.getMessage());
@@ -107,15 +122,32 @@ public class AdminServlet extends HttpServlet {
             return;
         }
         boolean isNew = path.equals("/admin/accounts/new");
-        String first = Web.param(req, "firstName"), last = Web.param(req, "lastName");
+        String first = Web.param(req, "firstName"), last = Web.param(req, "lastName"), role = Web.param(req, "role");
         List<String> errors = new ArrayList<>();
         RegisterForm form = new RegisterForm(Web.param(req, "email"), first, last, Web.param(req, "password"), Web.param(req, "password"));
         errors.addAll(isNew ? form.validate() : RegisterForm.nameErrors(first, last));
         if (!ROLES.contains(role)) errors.add("Choose a role.");
         if (errors.isEmpty()) {
             try {
-                if (isNew) accounts.create(form, role, me);
-                else accounts.update(me, Web.id(req, "id"), first, last, role);
+                if (isNew) {
+                    String hash = Passwords.hash(form.getPassword()); // slow by design: keep it out of the transaction
+                    Db.tx(c -> {
+                        User u = new User(form.getEmail(), form.getFirstName(), form.getLastName(), hash, role);
+                        if (!users.insert(c, u)) throw new RuleException("That email is already registered.");
+                        log.insert(c, me.getId(), "USER_CREATED", "USER", u.getId(), u.getEmail() + " as " + role);
+                        return null;
+                    });
+                } else {
+                    Db.tx(c -> {
+                        User old = users.findById(c, id);
+                        if (old == null) throw new RuleException("Account not found.");
+                        if (id == me.getId() && !old.getRole().equals(role)) throw new RuleException("You cannot change your own role.");
+                        users.update(c, id, first, last, role);
+                        log.insert(c, me.getId(), "USER_UPDATED", "USER", id,
+                                old.getEmail() + ": " + old.getFullName() + " (" + old.getRole() + ") to " + first + " " + last + " (" + role + ")");
+                        return null;
+                    });
+                }
                 Web.flash(req, isNew ? "Account created." : "Account updated.");
                 Web.redirect(req, resp, "/admin/accounts");
                 return;
@@ -126,7 +158,7 @@ public class AdminServlet extends HttpServlet {
         req.setAttribute("errors", errors);
         req.setAttribute("roles", ROLES);
         req.setAttribute("form", form);
-        if (!isNew) req.setAttribute("account", accounts.find(Web.id(req, "id")));
+        if (!isNew) req.setAttribute("account", Db.tx(c -> users.findById(c, id)));
         forward(req, resp, "account_form");
     }
 

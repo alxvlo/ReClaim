@@ -2,8 +2,8 @@ package asia.uap.reclaim.controller;
 
 import asia.uap.reclaim.dao.ItemReportDAO;
 import asia.uap.reclaim.model.ReportType;
-import asia.uap.reclaim.service.ReportService;
 import asia.uap.reclaim.service.SmartMatchService;
+import asia.uap.reclaim.util.Db;
 import asia.uap.reclaim.util.TableParams;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
@@ -25,7 +25,7 @@ import javax.servlet.http.HttpServletResponse;
 public class SearchServlet extends HttpServlet {
 
     private static final int MAX_TEXT = 500;
-    private final ReportService reports = new ReportService();
+    private final ItemReportDAO reports = new ItemReportDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -51,7 +51,7 @@ public class SearchServlet extends HttpServlet {
                 q.status = "OPEN";
                 q.anyWord = true;
                 q.around = around;
-                req.setAttribute("results", reports.search(q, TableParams.of(req, Map.of("newest", "r.item_id"), "newest", false)).getItems());
+                req.setAttribute("results", Db.tx(c -> reports.search(c, q, TableParams.of(req, Map.of("newest", "r.item_id"), "newest", false))).getItems());
                 req.setAttribute("fallback", true);
             } else {
                 req.setAttribute("results", hits);

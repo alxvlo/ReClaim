@@ -2,7 +2,10 @@ package asia.uap.reclaim.controller;
 
 import asia.uap.reclaim.model.RegisterForm;
 import asia.uap.reclaim.model.User;
-import asia.uap.reclaim.service.AccountService;
+import asia.uap.reclaim.dao.ActivityLogDAO;
+import asia.uap.reclaim.dao.UserDAO;
+import asia.uap.reclaim.util.Db;
+import asia.uap.reclaim.util.Passwords;
 import asia.uap.reclaim.util.RuleException;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
@@ -16,7 +19,8 @@ import javax.servlet.http.HttpServletResponse;
 @WebServlet("/register")
 public class RegisterServlet extends HttpServlet {
 
-    private final AccountService accounts = new AccountService();
+    private final UserDAO users = new UserDAO();
+    private final ActivityLogDAO log = new ActivityLogDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -31,8 +35,14 @@ public class RegisterServlet extends HttpServlet {
         List<String> errors = form.validate();
         User user = null;
         if (errors.isEmpty()) {
+            String hash = Passwords.hash(form.getPassword()); // slow by design: keep it out of the transaction
+            User u = new User(form.getEmail(), form.getFirstName(), form.getLastName(), hash, "STUDENT"); // sign-ups are always students
             try {
-                user = accounts.create(form, "STUDENT", null);
+                user = Db.tx(c -> {
+                    if (!users.insert(c, u)) throw new RuleException("That email is already registered.");
+                    log.insert(c, u.getId(), "USER_REGISTERED", "USER", u.getId(), u.getEmail() + " as STUDENT");
+                    return u;
+                });
             } catch (RuleException e) {
                 errors = List.of(e.getMessage());
             }

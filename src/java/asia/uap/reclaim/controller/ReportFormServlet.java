@@ -1,9 +1,12 @@
 package asia.uap.reclaim.controller;
 
+import asia.uap.reclaim.dao.ActivityLogDAO;
+import asia.uap.reclaim.dao.ItemReportDAO;
 import asia.uap.reclaim.model.ItemReport;
 import asia.uap.reclaim.model.ReportForm;
 import asia.uap.reclaim.model.SessionUser;
-import asia.uap.reclaim.service.ReportService;
+import asia.uap.reclaim.service.SmartMatchService;
+import asia.uap.reclaim.util.Db;
 import asia.uap.reclaim.util.RuleException;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
@@ -19,12 +22,13 @@ import javax.servlet.http.HttpServletResponse;
 @WebServlet({"/app/reports/new", "/app/reports/edit"})
 public class ReportFormServlet extends HttpServlet {
 
-    private final ReportService reports = new ReportService();
+    private final ItemReportDAO reports = new ItemReportDAO();
+    private final ActivityLogDAO log = new ActivityLogDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         SessionUser me = Web.user(req);
-        if (ReportService.isAdmin(me)) {
+        if (me.isAdmin()) {
             resp.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
@@ -34,7 +38,7 @@ public class ReportFormServlet extends HttpServlet {
                     Web.param(req, "dateLostFound"), ""), 0);
             return;
         }
-        ItemReport item = reports.view(me, Web.id(req, "id"));
+        ItemReport item = Web.item(req, Web.id(req, "id"));
         if (item == null || item.getReporterId() != me.getId()) {
             resp.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
@@ -51,27 +55,45 @@ public class ReportFormServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         SessionUser me = Web.user(req);
-        if (ReportService.isAdmin(me)) {
+        if (me.isAdmin()) {
             resp.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
-        ReportForm form = new ReportForm(req.getParameter("type"), Web.param(req, "itemName"), Web.param(req, "category"),
+        ReportForm f = new ReportForm(req.getParameter("type"), Web.param(req, "itemName"), Web.param(req, "category"),
                 Web.param(req, "description"), Web.param(req, "location"), Web.param(req, "dateLostFound"), Web.param(req, "term"));
         int editId = isEdit(req) ? Web.id(req, "id") : 0;
+        String location = f.getLocation().isEmpty() ? null : f.getLocation();
 
-        List<String> errors = form.validate();
+        List<String> errors = f.validate();
         int id = editId;
         if (errors.isEmpty()) {
             try {
-                if (editId == 0) id = reports.create(me, form);
-                else reports.update(me, editId, form);
+                // ponytail: check-then-insert, so two simultaneous identical submits could both pass. A unique key needs a date+name column set; add if it matters.
+                id = Db.tx(c -> {
+                    if (reports.existsDuplicate(c, me.getId(), f.getType(), f.getItemName(), f.getDate(), editId)) {
+                        throw new RuleException("You already filed this report.");
+                    }
+                    if (editId == 0) {
+                        int newId = reports.insert(c, me.getId(), f.getType(), f.getItemName(), f.getCategory(), f.getDescription(),
+                                location, f.getDate(), f.getTerm());
+                        log.insert(c, me.getId(), "REPORT_CREATED", "REPORT", newId, f.getType() + ": " + f.getItemName());
+                        return newId;
+                    }
+                    // Owner edit, only while OPEN (the rule is in the UPDATE's WHERE). The type cannot change.
+                    if (reports.update(c, editId, me.getId(), f.getItemName(), f.getCategory(), f.getDescription(), location, f.getDate(), f.getTerm()) == 0) {
+                        throw new RuleException("This report can no longer be edited.");
+                    }
+                    log.insert(c, me.getId(), "REPORT_UPDATED", "REPORT", editId, f.getItemName());
+                    return editId;
+                });
+                SmartMatchService.submit(id);   // after the commit; only enqueues. An unchanged text costs no embedding call.
             } catch (RuleException e) {
                 errors = List.of(e.getMessage());
             }
         }
         if (!errors.isEmpty()) {
             req.setAttribute("errors", errors);
-            showForm(req, resp, form, editId);
+            showForm(req, resp, f, editId);
             return;
         }
         Web.flash(req, editId == 0 ? "Report filed." : "Report updated.");

@@ -2,8 +2,9 @@ package asia.uap.reclaim.controller;
 
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.model.User;
-import asia.uap.reclaim.service.AccountService;
-import asia.uap.reclaim.util.RuleException;
+import asia.uap.reclaim.dao.UserDAO;
+import asia.uap.reclaim.util.Db;
+import asia.uap.reclaim.util.Passwords;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
 import javax.servlet.ServletException;
@@ -15,7 +16,7 @@ import javax.servlet.http.HttpServletResponse;
 @WebServlet("/login")
 public class LoginServlet extends HttpServlet {
 
-    private final AccountService accounts = new AccountService();
+    private final UserDAO users = new UserDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -30,14 +31,14 @@ public class LoginServlet extends HttpServlet {
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String email = Web.param(req, "email");
         String password = Web.param(req, "password"); // registration trims it too
-        User user = null;
-        String error = "Invalid email or password."; // same message for unknown email and wrong password
-        try {
-            user = accounts.authenticate(email, password);
-        } catch (RuleException e) {
-            error = e.getMessage(); // suspended: only shown once the password was right
+        User user = Db.tx(c -> users.findByEmail(c, email));
+        String error = null;
+        if (user == null || !Passwords.verify(password, user.getPasswordHash())) {
+            error = "Invalid email or password."; // same message for unknown email and wrong password
+        } else if (!user.isActive()) {
+            error = "This account is suspended. Contact an administrator."; // only shown once the password was right
         }
-        if (user == null) {
+        if (error != null) {
             req.setAttribute("error", error);
             req.setAttribute("email", email);
             req.getRequestDispatcher("/WEB-INF/pages/login.jsp").forward(req, resp);

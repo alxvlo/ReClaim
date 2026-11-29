@@ -22,6 +22,9 @@ public class SessionUser implements java.io.Serializable {
     public String getName() { return name; }
     public String getShortName() { return shortName; }
     public String getRole() { return role; }
+    public boolean isStudent() { return "STUDENT".equals(role); }
+    public boolean isStaff() { return "STAFF".equals(role); }
+    public boolean isAdmin() { return "ADMIN".equals(role); }
 
     /** "STUDENT" becomes "Student" */
     public String getRoleLabel() { return role.charAt(0) + role.substring(1).toLowerCase(); }

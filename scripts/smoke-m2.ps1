@@ -157,6 +157,12 @@ $gone = @("EmbeddingProvider", "RankingProvider", "OpenAiCompat", "CompatEmbeddi
 Check "P2/P3 the provider interfaces, their Compat classes, EvalRunner and EvalRun are gone" (-not $gone) ($gone -join ", ")
 $http = @($java | Select-String -Pattern 'java\.net\.http|HttpURLConnection' -List | ForEach-Object { $_.Path | Split-Path -Leaf })
 Check "P2 GeminiClient.java is the only source file that makes HTTP requests" ($http.Count -eq 1 -and $http[0] -eq "GeminiClient.java") ($http -join ", ")
+# P1: no service layer for the core (RateMyProfessor style): servlets call the DAOs and run each change with its log row in one Db.tx.
+# SmartMatchService, the background matcher, is the only class left in service.
+$svcFiles = @(Get-ChildItem (Join-Path $root "src\java\asia\uap\reclaim\service") -Filter *.java | ForEach-Object Name)
+$hits = $java | Select-String -Pattern '\b(ReportService|ClaimService|AccountService)\b'
+Check "P1 service holds only SmartMatchService.java, and no source mentions ReportService, ClaimService or AccountService" `
+    (($svcFiles -join ",") -eq "SmartMatchService.java" -and -not $hits) "service: $($svcFiles -join ', '); $(HitList $hits)"
 # P4: one baseUrl and one apiKey for both models; the retired keys are gone from the example
 Check "P4 the example config has baseUrl= and apiKey=, and no embed/rank baseUrl or apiKey, rank.jsonMode or eval.live.reserve" `
     (($exLines -match '^baseUrl=') -and ($exLines -match '^apiKey=') -and -not ($exLines -match '^(embed|rank)\.(baseUrl|apiKey)=|^rank\.jsonMode=|^eval\.live\.reserve=')) ""

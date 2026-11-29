@@ -2,7 +2,8 @@ package asia.uap.reclaim.filter;
 
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.model.User;
-import asia.uap.reclaim.service.AccountService;
+import asia.uap.reclaim.dao.UserDAO;
+import asia.uap.reclaim.util.Db;
 import asia.uap.reclaim.util.DbException;
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -28,7 +29,7 @@ import javax.servlet.http.HttpSession;
 public class AuthFilter implements Filter {
 
     private static final SecureRandom RANDOM = new SecureRandom();
-    private final AccountService accounts = new AccountService();
+    private final UserDAO users = new UserDAO();
 
     @Override
     public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain)
@@ -70,7 +71,8 @@ public class AuthFilter implements Filter {
             response.sendRedirect(request.getContextPath() + "/login");
             return false;
         }
-        User fresh = accounts.find(su.getId());
+        int id = su.getId();
+        User fresh = Db.tx(c -> users.findById(c, id));
         if (fresh == null || !fresh.isActive()) {
             session.removeAttribute("currentUser");
             session.setAttribute("flashError", "Your account is suspended. Contact an administrator.");
@@ -81,7 +83,7 @@ public class AuthFilter implements Filter {
             su = new SessionUser(fresh);
             session.setAttribute("currentUser", su);
         }
-        if ((staff && !"STAFF".equals(su.getRole())) || (admin && !"ADMIN".equals(su.getRole()))) {
+        if ((staff && !su.isStaff()) || (admin && !su.isAdmin())) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return false;
         }

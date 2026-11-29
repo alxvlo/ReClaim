@@ -1,8 +1,10 @@
 package asia.uap.reclaim.controller;
 
+import asia.uap.reclaim.dao.ActivityLogDAO;
 import asia.uap.reclaim.dao.ItemReportDAO;
+import asia.uap.reclaim.model.ItemReport;
 import asia.uap.reclaim.model.SessionUser;
-import asia.uap.reclaim.service.ReportService;
+import asia.uap.reclaim.util.Db;
 import asia.uap.reclaim.util.RuleException;
 import asia.uap.reclaim.util.TableParams;
 import asia.uap.reclaim.util.Web;
@@ -19,7 +21,8 @@ import javax.servlet.http.HttpServletResponse;
 public class ReportActionServlet extends HttpServlet {
 
     private static final Map<String, String> SORTS = Map.of("newest", "r.item_id", "name", "r.item_name", "status", "r.status");
-    private final ReportService reports = new ReportService();
+    private final ItemReportDAO reports = new ItemReportDAO();
+    private final ActivityLogDAO log = new ActivityLogDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -30,7 +33,7 @@ public class ReportActionServlet extends HttpServlet {
         ItemReportDAO.Query q = new ItemReportDAO.Query();
         q.reporterId = Web.user(req).getId();
         TableParams t = TableParams.of(req, SORTS, "newest", false);
-        req.setAttribute("pg", reports.search(q, t));
+        req.setAttribute("pg", Db.tx(c -> reports.search(c, q, t)));
         req.setAttribute("base", TableParams.base(req));
         req.getRequestDispatcher("/WEB-INF/pages/my_reports.jsp").forward(req, resp);
     }
@@ -39,15 +42,30 @@ public class ReportActionServlet extends HttpServlet {
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         SessionUser me = Web.user(req);
         int id = Web.id(req, "id");
+        String reason = Web.param(req, "reason");
         boolean delete = req.getServletPath().endsWith("/delete");
         String back = "/app/items/view?id=" + id;
         try {
+            if (reason.length() < 5 || reason.length() > 255) throw new RuleException("Give a reason of 5 to 255 characters.");
+            Db.tx(c -> {
+                ItemReport r = reports.findById(c, id);
+                if (r == null || r.isRemoved()) throw new RuleException("Report not found.");
+                if (delete) {
+                    // Soft delete. The owner may remove an OPEN report; staff and admin may remove any report.
+                    boolean owner = r.getReporterId() == me.getId() && "OPEN".equals(r.getStatus());
+                    if (!owner && me.isStudent()) throw new RuleException("You cannot remove this report.");
+                    reports.remove(c, id, reason);
+                    log.insert(c, me.getId(), "REPORT_REMOVED", "REPORT", id, r.getItemName() + ": " + reason);
+                } else {
+                    reports.setFlag(c, id, true, reason, me.getId());
+                    log.insert(c, me.getId(), "REPORT_FLAGGED", "REPORT", id, r.getItemName() + ": " + reason);
+                }
+                return null;
+            });
             if (delete) {
-                reports.remove(me, id, Web.param(req, "reason"));
                 Web.flash(req, "Report removed.");
                 back = "/app/board";
             } else {
-                reports.flag(me, id, Web.param(req, "reason"));
                 Web.flash(req, "Report flagged for staff review.");
             }
         } catch (RuleException e) {

@@ -62,10 +62,10 @@ public class ItemReportDAO {
         }
     }
 
-    /** Locks the item row until the transaction ends. Only the columns the claim rules need. */
+    /** Locks the item row until the transaction ends. Only the columns the claim rules and the log line need. */
     public ItemReport findForUpdate(Connection c, int id) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(
-                "SELECT item_id, reporter_id, report_type, status, is_verified FROM item_reports WHERE item_id = ? FOR UPDATE")) {
+                "SELECT item_id, reporter_id, report_type, item_name, status, is_verified FROM item_reports WHERE item_id = ? FOR UPDATE")) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) return null;
@@ -73,6 +73,7 @@ public class ItemReportDAO {
                 r.setId(rs.getInt("item_id"));
                 r.setReporterId(rs.getInt("reporter_id"));
                 r.setType(ReportType.valueOf(rs.getString("report_type")));
+                r.setItemName(rs.getString("item_name"));
                 r.setStatus(rs.getString("status"));
                 r.setVerified(rs.getBoolean("is_verified"));
                 return r;
