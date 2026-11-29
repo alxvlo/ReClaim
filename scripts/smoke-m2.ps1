@@ -174,10 +174,10 @@ $foundRows = [regex]::Matches($seedText, "(?m)^ \(\d+, 'FOUND', ").Count
 Check "E7 db/seed-demo.sql inserts 60 LOST and 60 FOUND reports and changes nothing else" `
     ($lostRows -eq 60 -and $foundRows -eq 60 -and $seedText -notmatch '(?im)^\s*(DELETE|DROP|TRUNCATE|UPDATE|ALTER)\b') "lost $lostRows, found $foundRows"
 # E8: the docs say what is built
-$docFiles = @("CLAUDE.md", "docs\milestone-2.md") | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ }
+$docFiles = @("CLAUDE.md", "README.md", "docs\documentation-and-flow.md") | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ }
 $stale = Select-String -Path $docFiles -Pattern 'not built yet|not yet built' -CaseSensitive:$false
-Check "E8 CLAUDE.md and docs/milestone-2.md no longer say the Final is not built" (-not $stale) (HitList $stale)
-Check "E8 docs/final.md exists" (Test-Path (Join-Path $root "docs\final.md")) "missing"
+Check "E8 CLAUDE.md, README.md and docs/documentation-and-flow.md do not say the Final is not built" ($docFiles.Count -eq 3 -and -not $stale) (HitList $stale)
+Check "E8 docs/demo-script.md exists (the one stage script)" (Test-Path (Join-Path $root "docs\demo-script.md")) "missing"
 
 if ($FilesOnly) { Finish }
 

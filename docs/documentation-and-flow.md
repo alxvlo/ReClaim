@@ -1,8 +1,8 @@
 # ReClaim — Project Documentation & Flow
 
-> **Current state, 2026-11-10:** Milestone 2 (MySQL, roles, claims, staff and admin pages), the Final (Smart Match, Smart Search and the evaluation run) and the UI pass (criteria U1 to U7). Acceptance criteria: `docs/superpowers/specs/2026-11-08-m2-final-design.md`. Setup: `docs/milestone-2.md` (local), `docs/final.md` (Smart Match), `docs/demo-setup.md` (server and live demo). The Milestone 1 version of this file is in git history.
+> **Current state, 2026-11-29:** Milestone 2 (MySQL, roles, claims, staff and admin pages), the Final (Smart Match and Smart Search), the UI pass (criteria U1 to U7) and the simplification pass (P1 to P4: no service layer, one AI client class, no evaluation run in the app). Acceptance criteria: `docs/superpowers/specs/2026-11-08-m2-final-design.md`. Setup: `README.md` (local) and `docs/demo-setup.md` (server and live demo). The Milestone 1 version of this file is in git history.
 
-This document gives an overview of the website's structure, including a general description of each JSP, Servlet, Filter, Service, Model, DAO and utility file, the test accounts, and the page-by-page flow of the site.
+This document gives an overview of the website's structure, including a general description of each JSP, Servlet, Filter, Model, DAO and utility file, the test accounts, and the page-by-page flow of the site.
 
 ## 1. Project Overview
 
@@ -10,7 +10,15 @@ ReClaim is a campus lost & found web application for IT1311L (UA&P). Students re
 
 The emerging-technology feature is **AI Smart Match**: when a report is filed or edited, a background worker compares it with open reports of the other kind (embeddings and cosine similarity, then a ranking model) and shows likely matches on the item page. **Smart Search** lets anyone describe an item in their own words and get the closest open reports. Both call a remote API (Gemini, OpenAI-compatible REST) through one rate governor; no AI model runs on our server, and no name, email or user id is ever sent.
 
-The application is built with JSP, Servlets and Ant (NetBeans Web Application). It runs on Apache Tomcat 9 (Servlet 4.0, `javax.servlet`) with MySQL 8 and follows MVC with a service layer: JSPs are the view, servlets are the controllers, services hold the business rules, and DAOs hold the SQL. JSPs use JSTL 1.2 and EL only, with no scriptlets. Styling is Bootstrap 5 (CDN) plus a navy and gold theme in `css/reclaim.css`.
+The application is built with JSP, Servlets and Ant (NetBeans Web Application). It runs on Apache Tomcat 9 (Servlet 4.0, `javax.servlet`) with MySQL 8 and follows MVC the way the course samples and RateMyProfessor do: JSPs are the view, servlets are the controllers and check the business rules, and DAOs hold the SQL. JSPs use JSTL 1.2 and EL only, with no scriptlets. Styling is Bootstrap 5 (CDN) plus a navy and gold theme in `css/reclaim.css`.
+
+```
+Browser → AuthFilter → Servlet → DAO → MySQL
+                          │
+                          └→ JSP (the page you see)
+
+Smart Match:  report saved → background worker (SmartMatchService) → GeminiClient → Gemini (remote) → suggestions saved
+```
 
 ## 2. Test Accounts
 
@@ -20,7 +28,7 @@ Loaded by `db/seed.sql`, all with the password `password123`:
 | :---- | :---- | :---- |
 | `student@reclaim.test` | Student | File, edit and remove own reports; search; claim found items; Smart Search |
 | `staff@reclaim.test` | Staff | Everything a student can except claim; verify items at the desk; claims queue; approve or reject; mark returned; clear flags; re-run Smart Match |
-| `admin@reclaim.test` | Admin | Accounts (create, edit, suspend); read-only reports, claims and activity log; Smart Match status and evaluation run. Cannot file reports or decide claims |
+| `admin@reclaim.test` | Admin | Accounts (create, edit, suspend); read-only reports, claims and activity log; Smart Match status. Cannot file reports or decide claims |
 
 Anyone can register at `/register` with a well-formed email, a first and last name, and a password of at least 8 characters; every self-registered account is a Student. Staff and Admin accounts are created by an admin. Optional demo data: `db/seed-demo.sql` adds the 120 Smart Match sample reports.
 
@@ -50,7 +58,7 @@ All views except `index.jsp` sit under `WEB-INF/pages/`, so a browser cannot req
 | `account_form.jsp` | Create or edit an account: email, names, role, temporary password. |
 | `admin_claims.jsp` | Every claim, read-only ("Administrators can see every claim but cannot approve or reject one."). |
 | `admin_logs.jsp` | Activity log, filterable by text, action and entity type. |
-| `admin_smartmatch.jsp` | Smart Match status (on or off, models, calls today against the daily cap, cool-down, queue high-water mark, finished, failed and dropped jobs; never the key) and the evaluation run with Start and Stop and its results table. Refreshes every 5 seconds while a run is going. |
+| `admin_smartmatch.jsp` | Smart Match status, read-only: on or off, models, calls today against the daily cap, cool-down, queue high-water mark, finished, failed and dropped jobs. Never the key. |
 | `error.jsp` | One friendly page for 403, 404, 500 and 503 (database unreachable). |
 | `includes/header.jsp` | Shared head and navigation bar. Links depend on the role; the current tab is marked; below the `lg` width the links fold behind a menu button. Shows "Signed in as *name* *role*", Log out, the one-time toast and the error list. |
 | `includes/footer.jsp` | Closes the page and loads the Bootstrap script that shows the toast. |
@@ -59,23 +67,23 @@ All views except `index.jsp` sit under `WEB-INF/pages/`, so a browser cannot req
 
 ## 4. Servlets
 
-All servlets use `@WebServlet`. Several URLs share one servlet and switch on the servlet path.
+All servlets use `@WebServlet`. Several URLs share one servlet and switch on the servlet path. As in RateMyProfessor, a servlet calls the DAOs itself; there is no service layer in between. Each change runs in one transaction with its `activity_logs` row (`Db.tx`): both are saved, or neither. A broken rule throws a `RuleException`, which rolls the transaction back; the servlet catches it and shows its message.
 
-| File | URL | Description |
+| File | URL | Description and rules |
 | :---- | :---- | :---- |
-| `LoginServlet.java` | `/login` | GET shows the form (or sends a signed-in user to the board). POST checks the credentials, changes the session id (against session fixation) and stores the `SessionUser`. Unknown email and wrong password get the same message. |
-| `RegisterServlet.java` | `/register` | GET shows the form. POST validates it, refuses a taken email, creates a Student account, logs the user in and opens the board with a welcome message. |
+| `LoginServlet.java` | `/login` | GET shows the form (or sends a signed-in user to the board). POST checks the password hash, refuses a suspended account (said only once the password was right), changes the session id (against session fixation) and stores the `SessionUser`. Unknown email and wrong password get the same message. |
+| `RegisterServlet.java` | `/register` | GET shows the form. POST validates it, refuses a taken email, creates a Student account (sign-ups are always students), logs the user in and opens the board with a welcome message. |
 | `LogoutServlet.java` | `/logout` | POST only. Ends the session and returns to the login page. |
 | `BoardServlet.java` | `/app/board` | Reads the search text and filters, asks for one page of reports (never REMOVED ones) and forwards to `board.jsp`. |
 | `SearchServlet.java` | `/app/search` | Smart Search. One embedding call per new description (repeats are cached); falls back to keyword matches when the AI is off, failing, refused or saving its daily budget. |
-| `ItemViewServlet.java` | `/app/items/view?id=` | Loads one report (404 if missing, or removed and the viewer is a student) and decides which buttons apply: edit, remove, flag, verify, claim, return, find matches again. The services check the same rules again on POST. |
-| `ReportFormServlet.java` | `/app/reports/new`, `/app/reports/edit?id=` | File a report, or edit your own while it is OPEN. Admins get 403. `new` accepts `type`, `description`, `location` and `dateLostFound` to pre-fill the form (used by Smart Search and the empty board). After saving, Smart Match is queued. |
-| `ReportActionServlet.java` | `/app/reports/mine`, `/app/reports/delete`, `/app/reports/flag` | My Reports; remove a report with a reason (soft delete); flag a report as abusive. |
-| `ClaimServlet.java` | `/app/claims/new`, `/edit`, `/cancel`, `/mine` | The student's side of claims: submit, edit or cancel while pending, list. Staff and admin get 403. |
+| `ItemViewServlet.java` | `/app/items/view?id=` | Loads one report (404 if missing, or removed and the viewer is a student) and decides which buttons apply: edit, remove, flag, verify, claim, return, find matches again. Each POST handler checks the same rules again. |
+| `ReportFormServlet.java` | `/app/reports/new`, `/app/reports/edit?id=` | File a report, or edit your own while it is OPEN (the rule is in the `UPDATE`'s `WHERE`; the type cannot change). Admins get 403. The same user cannot file the same report twice. `new` accepts `type`, `description`, `location` and `dateLostFound` to pre-fill the form (used by Smart Search and the empty board). After saving, Smart Match is queued. |
+| `ReportActionServlet.java` | `/app/reports/mine`, `/app/reports/delete`, `/app/reports/flag` | My Reports; remove a report with a reason of 5 to 255 characters (soft delete: the owner while OPEN, or staff and admin); flag a report as abusive. |
+| `ClaimServlet.java` | `/app/claims/new`, `/edit`, `/cancel`, `/mine` | The student's side of claims (staff and admin get 403). Submit: not your own report, found items only, item still OPEN (the item row is locked while checking), one claim per user per item. Edit or cancel your own claim while PENDING. |
 | `MatchesServlet.java` | `/app/matches?itemId=` | The match panel as an HTML fragment, for the owner, staff and admin only. |
-| `StaffServlet.java` | `/staff/reports`, `/staff/reports/verify`, `/status`, `/unflag`, `/rematch`, `/staff/claims`, `/staff/claims/review`, `/staff/claims/decide`, and `/admin/reports` | Staff work: report list, verify or unverify, mark returned, clear a flag, "Find matches again", claims queue, side-by-side review, approve or reject. `/admin/reports` is the same list, read-only. |
-| `AdminServlet.java` | `/admin/accounts`, `/new`, `/edit`, `/toggle`, `/admin/claims`, `/admin/logs` | Accounts (create, edit, suspend or reactivate), read-only claims list, activity log. |
-| `SmartMatchAdminServlet.java` | `/admin/smartmatch` | Smart Match status page; POST `action=start|stop` controls the evaluation run. |
+| `StaffServlet.java` | `/staff/reports`, `/staff/reports/verify`, `/status`, `/unflag`, `/rematch`, `/staff/claims`, `/staff/claims/review`, `/staff/claims/decide`, and `/admin/reports` | Staff work: report list, verify or unverify (found items only), mark returned (claimed items only), clear a flag, "Find matches again", claims queue, side-by-side review, approve or reject. Approving needs the item verified at the desk; it locks the item row and then the claim row (so two staff deciding at once queue instead of deadlocking), marks the item CLAIMED and rejects the other pending claims, all in one transaction. `/admin/reports` is the same list, read-only. |
+| `AdminServlet.java` | `/admin/accounts`, `/new`, `/edit`, `/toggle`, `/admin/claims`, `/admin/logs` | Accounts (create, edit, suspend or reactivate; an admin cannot change their own role or suspend themselves; users are never deleted), read-only claims list, activity log. |
+| `SmartMatchAdminServlet.java` | `/admin/smartmatch` | Smart Match status page, read-only (a POST is 405). |
 
 Every POST ends in a redirect (Post/Redirect/Get), so refreshing a page never resubmits a form; a form with errors is re-rendered instead.
 
@@ -90,16 +98,9 @@ Every POST ends in a redirect (Post/Redirect/Get), so refreshing a page never re
 5. allows `/staff/*` to STAFF only and `/admin/*` to ADMIN only, else 403;
 6. turns a database failure anywhere below it into the 503 page.
 
-## 6. Services (business rules)
+## 6. Background job: `service/SmartMatchService.java`
 
-Each public method is one transaction (`Db.tx`): the change and its `activity_logs` row commit or roll back together. A broken rule throws a `RuleException` whose message is shown to the user.
-
-| File | Description |
-| :---- | :---- |
-| `AccountService.java` | Registration, login check (refuses a suspended account), admin create, edit and suspend. An admin cannot change their own role or suspend themselves. Users are never deleted. |
-| `ReportService.java` | File (admins cannot; the same user cannot file the same report twice), view (removed reports hidden from students), edit (owner, while OPEN), remove (owner while OPEN, or staff/admin; reason of 5 to 255 characters), verify (staff, found items only), mark returned (staff, claimed items only), flag and clear flag. |
-| `ClaimService.java` | Create (students only; not your own report, found items only, item still OPEN, one claim per user per item), edit and cancel while PENDING, approve and reject (staff only). Approving needs the item verified at the desk; it locks the item row and then the claim row, marks the item CLAIMED and rejects the other pending claims, all in one transaction. |
-| `SmartMatchService.java` | Smart Match as a background job: one worker thread and a queue of 50. Filing or editing a report only enqueues it. Also runs Smart Search, the match panel rules and the evaluation run, and reads `<tomcat>\conf\smartmatch.properties` (re-read when it changes). Without a usable key it reports itself off and nothing else changes. |
+The one class left in `service`. Smart Match runs as a background job: one worker thread and a queue of 50, so saving a report never waits for the AI (a full queue drops the job; staff can press "Find matches again"). Filing or editing a report only enqueues it. It also runs Smart Search and the match panel rule (owner, staff and admin only), and reads `<tomcat>\conf\smartmatch.properties` (re-read when it changes). Without a usable key it reports itself off and nothing else changes.
 
 ## 7. Models
 
@@ -119,7 +120,7 @@ Validation lives in the form models, not in the servlets. A servlet builds the f
 
 ## 8. Data Access (DAO)
 
-DAOs are stateless; every method takes the caller's `Connection`, so it runs inside the service's transaction. All SQL uses prepared statements, and sort columns come from a whitelist.
+DAOs are stateless; every method takes the caller's `Connection`, so it runs inside the servlet's transaction. All SQL uses prepared statements, and sort columns come from a whitelist.
 
 | File | Description |
 | :---- | :---- |
@@ -137,16 +138,16 @@ DAOs are stateless; every method takes the caller's `Connection`, so it runs ins
 | `util/Db.java` | Gets connections from the Tomcat JNDI pool `jdbc/reclaim` and runs work in a transaction (commit on return, roll back on any exception). |
 | `util/Passwords.java` | PBKDF2-HMAC-SHA256 with a random salt, stored as `iterations:salt:hash` (JDK only). |
 | `util/TableParams.java`, `util/Page.java` | Page, sort and direction from the query string (sort keys through a whitelist), and one page of rows for the pager. |
-| `util/Web.java` | Request helpers: trimmed parameters, ids, the session user, flash messages, redirects. |
+| `util/Web.java` | Request helpers: trimmed parameters, ids, the session user, the report as this user may see it, flash messages, redirects. |
 | `util/RuleException.java`, `util/DbException.java` | A broken business rule (message for the user), and a database failure (becomes the 503 page). |
-| `smartmatch/` | The AI pipeline, with no servlet or database imports. `Report` is the PII boundary (item attributes only). `MatchService` shortlists by cosine and asks the ranking model; `AiGovernor` spaces every call, enforces the daily cap and cools down after a 429 or 503; `OpenAiCompat` and the `Compat*Provider` classes call the API; `EvalRunner` and `EvalRun` run the evaluation over `pairs.json` and `distractors.json` (120 sample reports); `FakeAiServer` and the `*SelfTest` classes are test infrastructure. |
+| `smartmatch/` | The AI pipeline, with no servlet or database imports. `GeminiClient` is the one class that talks to the AI (like RateMyProfessor's single AI client): embeddings and the ranking call, over Gemini's OpenAI-compatible REST API. `AiGovernor` sits in front of every call: spacing, daily cap, cool-down after a 429 or 503. `MatchService` shortlists by cosine similarity, asks the ranking model and throws away anything the model invented. `Report` is the PII boundary (item attributes only). `LiveEval` measures the pipeline on `pairs.json` and `distractors.json` (120 sample reports) from the command line. `FakeAiServer` and the `*SelfTest` classes are test infrastructure. |
 
 ## 10. Storage
 
 - **MySQL** (`db/schema.sql`): `users`, `item_reports`, `claims`, `match_suggestions`, `activity_logs`. Reached through the Tomcat pool `jdbc/reclaim`, which is defined in Tomcat's own `conf\context.xml` (by `scripts/configure-tomcat.ps1`), so neither the repo nor the WAR holds the database password.
 - **Nothing is deleted.** Users are suspended; reports are removed with a reason (status REMOVED) and stay visible to staff and admin. Only a cancelled pending claim is deleted, and its log row remains.
 - **Session.** Only the `SessionUser`, the CSRF token and one-shot flash messages. Cookie-only tracking, 30-minute timeout. Nothing is stored in the `ServletContext`.
-- **Smart Match config.** `<tomcat>\conf\smartmatch.properties` (API key, models, `call.delay.ms`, `daily.cap`), outside the repo and the WAR; the template is `smartmatch.properties.example`. The governor's call counts are kept in memory.
+- **Smart Match config.** `<tomcat>\conf\smartmatch.properties` (`baseUrl`, `apiKey`, the two models, `call.delay.ms`, `daily.cap`), outside the repo and the WAR; the template is `smartmatch.properties.example`. The governor's call counts are kept in memory.
 - **Custody desk text.** The `reclaim.desk` context-param in `web.xml` (currently "Custody desk, ACB 1.5 · Monday to Friday, 8:00 am to 4:30 pm"). An empty value hides every "Where to go" line.
 
 ## 11. Website Flow
@@ -161,7 +162,7 @@ DAOs are stateless; every method takes the caller's `Connection`, so it runs ins
 8. Staff open the claims queue (`claims_queue.jsp`), review the claim next to the report (`claim_review.jsp`) and approve or reject it with a note. Approval marks the item CLAIMED and rejects any other pending claims, in one transaction. The student's My claims shows the decision and "Where to go".
 9. When the owner collects the item, staff press "Mark as returned"; the rail reaches "Returned".
 10. Anyone can report an abusive report (flag); staff clear the flag or remove the report with a reason. An owner can remove their own open report.
-11. Admins manage accounts, read reports, claims and the activity log, and check Smart Match on `/admin/smartmatch`, where they can also start the evaluation run.
+11. Admins manage accounts, read reports, claims and the activity log, and check Smart Match on `/admin/smartmatch`.
 12. The user logs out with the navigation bar button (a POST to `LogoutServlet`).
 
 Throughout: every request passes `AuthFilter`; every form carries the CSRF token; every state change writes an activity-log row in the same transaction.
@@ -170,9 +171,9 @@ Throughout: every request passes `AuthFilter`; every form carries the CSRF token
 
 Requirements: JDK 17 or newer (21 recommended), Apache Tomcat 9, MySQL 8 or newer, Apache NetBeans (Ant web application).
 
-- **Database (once):** as MySQL root, run `db/setup-local.sql`, `db/schema.sql`, `db/seed.sql` (details in `docs/milestone-2.md`).
+- **Database (once):** as MySQL root, run `db/setup-local.sql`, `db/schema.sql`, `db/seed.sql` (details in `README.md`).
 - **Tomcat (once):** `pwsh scripts\configure-tomcat.ps1` installs the MySQL driver and the `jdbc/reclaim` pool.
-- **Smart Match (optional):** copy `smartmatch.properties.example` to `<tomcat>\conf\smartmatch.properties` and add the key (`docs/final.md`). Without it, everything except Smart Match works.
+- **Smart Match (optional):** copy `smartmatch.properties.example` to `<tomcat>\conf\smartmatch.properties` and put the key in `apiKey`. Without it, everything except Smart Match works.
 - **NetBeans:** right-click → Run. The app opens at `http://localhost:8080/ReClaim/`.
 - **Command line:** `ant clean dist` builds `dist\ReClaim.war`; copy it to `<tomcat>\webapps\`.
 - **Check:** with the app and MySQL running, `pwsh scripts\smoke-m2.ps1` runs the acceptance checks (`-FilesOnly` for the source-tree checks alone). `pwsh scripts\selftest-smartmatch.ps1` tests the Smart Match pipeline against a fake AI server, with no Tomcat or MySQL.

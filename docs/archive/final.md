@@ -1,3 +1,5 @@
+> **Superseded 2026-11-29** by `README.md` (setup, Smart Match, LiveEval, known limits) and `docs/documentation-and-flow.md`. Kept as history: it still describes the in-browser evaluation run and the `embed.*`/`rank.*` keys, both removed on 2026-11-29. Its "UI pass" section keeps the hand-computed contrast numbers.
+
 # Final: Smart Match
 
 Criteria and design: `docs/superpowers/specs/2026-11-08-m2-final-design.md` (F1 to F15 and E1 to E8). Milestone 2 setup comes first (`docs/milestone-2.md`).

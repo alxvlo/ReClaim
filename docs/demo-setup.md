@@ -6,7 +6,7 @@ At the end you'll have:
 
 - the site running on Escriva with the demo data, the AI's work already done;
 - a copy of the same site on the laptop, as a backup;
-- a test result telling you which demo script to use: `docs/demo-script-ai.md` if the AI works on Escriva, `docs/demo-script-no-ai.md` if it doesn't.
+- a test result telling you which path of the demo script (`docs/demo-script.md`) to use: "AI on" if the AI works on Escriva, "AI off" if it doesn't.
 
 None of this has been tried end to end, and nothing here has been tried on Escriva. Steps that rely on a guess are marked *(unverified)*. When one turns out wrong, fix it here.
 
@@ -98,7 +98,7 @@ Then **restart the laptop's Tomcat**, because its open connections pointed at th
 
 ### 1b. Turn on the AI on the laptop
 
-The laptop's Tomcat needs `C:\Users\alxvlo\Downloads\apache-tomcat-9.0.121\conf\smartmatch.properties` holding a Gemini key. If it isn't there, copy `smartmatch.properties.example` from the project folder to that place, and put the key in `embed.apiKey` and `rank.apiKey`. `docs/final.md` explains the other settings.
+The laptop's Tomcat needs `C:\Users\alxvlo\Downloads\apache-tomcat-9.0.121\conf\smartmatch.properties` holding a Gemini key. If it isn't there, copy `smartmatch.properties.example` from the project folder to that place, and put the key in `apiKey`. The comments in the example explain the other settings. (A file from before 2026-11-29 has `embed.apiKey` and `rank.apiKey` instead: rename `embed.baseUrl` to `baseUrl` and `embed.apiKey` to `apiKey`, and delete the `rank.baseUrl`, `rank.apiKey` and `rank.jsonMode` lines, or Smart Match stays off.)
 
 - **Check:** log in as `admin@reclaim.test`, click **Smart Match** in the navbar. It says "Smart Match is on" in green.
 
@@ -212,7 +212,7 @@ The app reads its key from exactly one place: the `conf` folder of the Tomcat it
    ```
 
 2. Change **only** these lines:
-   - `embed.apiKey=` and `rank.apiKey=`: the new Escriva key.
+   - `apiKey=`: the new Escriva key.
    - `daily.cap=50`: enough for the AI test, the rehearsals and the demo, and never above the limit AI Studio shows for the key. Smart Search stops using the AI once 20 or fewer calls are left today, so don't go lower.
 
    Leave everything else exactly as it is, above all `embed.model` and `embed.dimensions`. Each saved embedding is labelled with the model that made it, and Smart Search ignores embeddings from a different model. With a different model, Smart Search finds nothing in the demo data, even when the AI works.
@@ -310,11 +310,11 @@ Test 2 checks the AI connection Smart Search uses. The background matching (when
 
 | Result | Use | Then |
 | :-- | :-- | :-- |
-| Both pass | `docs/demo-script-ai.md` | Nothing. Test 2 also warmed up the search: the site remembers it, so on stage it answers instantly. |
-| Test 1 fails | `docs/demo-script-no-ai.md` | Nothing. The AI is already off. |
-| Test 2 fails | `docs/demo-script-no-ai.md` | Turn the AI off [owner] (below). |
+| Both pass | `docs/demo-script.md`, "AI on" | Nothing. Test 2 also warmed up the search: the site remembers it, so on stage it answers instantly. |
+| Test 1 fails | `docs/demo-script.md`, "AI off" | Nothing. The AI is already off. |
+| Test 2 fails | `docs/demo-script.md`, "AI off" | Turn the AI off [owner] (below). |
 
-**Why turn a broken AI off instead of leaving it on.** A half-working AI doesn't fail quickly. Smart Search waits for Google for up to about 20 seconds before it gives up and shows keyword results, which is a long silence on stage. With the AI off, the site goes straight to keyword results, and the no-AI script expects exactly that.
+**Why turn a broken AI off instead of leaving it on.** A half-working AI doesn't fail quickly. Smart Search waits for Google for up to about 20 seconds before it gives up and shows keyword results, which is a long silence on stage. With the AI off, the site goes straight to keyword results, and the "AI off" path of the script expects exactly that.
 
 **Server:** to turn it off, move the key file out of the way. To turn it back on, move it back. Neither needs a restart.
 
@@ -445,7 +445,7 @@ mysql -u <mysql-login> -p reclaim < schema.sql       # creates the tables
 mysql -u <mysql-login> -p reclaim < seed.sql         # adds the three starting accounts (password123: suspend them once real accounts exist)
 ```
 
-In 3c, start from `smartmatch.properties.example` instead of the laptop's file. Put the key in `embed.apiKey` and `rank.apiKey`, set `daily.cap` to at most the limit AI Studio shows for the key, and keep `call.delay.ms=6000`. Don't copy your everyday local database to a server: it's full of smoke-test accounts and reports.
+In 3c, start from `smartmatch.properties.example` instead of the laptop's file. Put the key in `apiKey`, set `daily.cap` to at most the limit AI Studio shows for the key, and keep `call.delay.ms=6000`. Don't copy your everyday local database to a server: it's full of smoke-test accounts and reports.
 
 **On a server you control** (your own Tomcat 9, JDK 17 or newer, MySQL 8 or newer), the steps are the same, except:
 

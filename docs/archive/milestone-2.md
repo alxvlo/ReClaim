@@ -1,3 +1,5 @@
+> **Superseded 2026-11-29** by `README.md` (setup, what exists, known limits) and `docs/documentation-and-flow.md` (how it works). Kept as history: it still describes the service layer, removed on 2026-11-29.
+
 # Milestone 2: workflow on MySQL
 
 Acceptance criteria and design: `docs/superpowers/specs/2026-11-08-m2-final-design.md` (approved 2026-11-08). Checked by `scripts/smoke-m2.ps1`

@@ -1,3 +1,5 @@
+> **Archived 2026-11-29.** The Milestone 1 professor-feedback design and criteria, carried out in October 2026. Kept as history.
+
 # M1 professor-feedback pass: design
 
 Date: 2026-10-11. Status: approved 2026-10-11 ("proceed with the spec"); amended by docs/superpowers/plans/2026-10-11-m1-professor-feedback.md, amendments A to F. Targets Milestone 1 (due 2026-10-11 23:59).

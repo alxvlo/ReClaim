@@ -1,3 +1,5 @@
+> **Superseded 2026-11-29** by `docs/demo-script.md`, which merges this guide and the two demo scripts into one. Kept as history.
+
 # ReClaim — 10-Minute Presentation Script (Final)
 
 Draft, 2026-11-10. One presenter. The script follows one lost calculator from "I lost it" to "I got it back", so the website tells the story. Every line under **Say** can be read as is. Nothing here needs you to read code aloud.

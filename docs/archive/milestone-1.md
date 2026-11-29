@@ -1,3 +1,5 @@
+> **Archived 2026-11-29.** Milestone 1 history (submitted 2026-10-11). Current setup: `README.md`; current criteria: `docs/superpowers/specs/2026-11-08-m2-final-design.md`.
+
 # Milestone 1 — MVP (due 2026-10-11 23:59)
 
 > **Superseded in part by Milestone 2 (2026-11-08).** Criteria 15 to 19 and the `ServletContext` wording of 28 describe session and cookie

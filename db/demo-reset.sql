@@ -1,4 +1,4 @@
--- Puts the live-demo items back to where the demo scripts (docs/demo-script-ai.md, docs/demo-script-no-ai.md) start, after a rehearsal, WITHOUT touching the AI results
+-- Puts the live-demo items back to where the demo script (docs/demo-script.md) starts, after a rehearsal, WITHOUT touching the AI results
 -- (embeddings and match suggestions), so no AI call is needed to get ready again.
 --
 -- What it changes, and nothing else:
