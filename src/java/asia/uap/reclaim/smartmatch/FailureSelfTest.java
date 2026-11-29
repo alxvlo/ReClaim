@@ -39,9 +39,8 @@ public final class FailureSelfTest {
         String base = "http://127.0.0.1:" + srv.getAddress().getPort() + "/v1/";
 
         AiGovernor open = new AiGovernor(0, 1_000_000, 0);   // governance is off here: these checks are about failure handling
-        RankingProvider ranker = new CompatRankingProvider(base, "test", "fake", true, Duration.ofSeconds(1), open);
-        EmbeddingProvider deadEmbedder = new CompatEmbeddingProvider(base, "test", "fake", null, Duration.ofSeconds(1), open);
-        MatchService svc = new MatchService(deadEmbedder, ranker);
+        GeminiClient ai = new GeminiClient(base, "test", "fake", null, "fake", Duration.ofSeconds(1), open);
+        MatchService svc = new MatchService(ai);
 
         Report src = new Report(1, "lost", "Casio scientific calculator", "Electronics", "silver, lost after exam", "");
         List<Report> cands = List.of(
@@ -60,7 +59,7 @@ public final class FailureSelfTest {
                               long ms = (System.nanoTime() - t) / 1_000_000;
                               check("timeout after ~1s -> similarity-only fallback (took " + ms + " ms)", s, l -> !l.isEmpty() && l.get(0).confidence() == null && ms < 2000);
         mode = "ratelimit";   check("HTTP 429 -> similarity-only fallback", run(svc, src, sv, cands, vecs), l -> !l.isEmpty() && l.get(0).confidence() == null);
-        check("embedding API 503 -> tryEmbed returns null, report still saveable", svc.tryEmbed(src) == null ? List.<Suggestion>of() : null, Objects::nonNull);
+        check("embedding API 503 -> tryEmbed returns null, report still saveable", svc.tryEmbed(src.canonicalText()) == null ? List.<Suggestion>of() : null, Objects::nonNull);
         check("null vector -> no suggestions, no exception (panel hidden)", svc.match(src, null, cands, vecs), List::isEmpty);
         mode = "ok";          check("reciprocal rows written for bidirectionality", MatchService.withReciprocals(run(svc, src, sv, cands, vecs)), l -> l.size() == 2 && l.get(1).sourceId() == 2 && l.get(1).matchedId() == 1);
 

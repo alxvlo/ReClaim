@@ -36,10 +36,10 @@ public final class GovernorSelfTest {
         // F2: 20 calls requested at once reach the server no faster than one per call.delay.ms.
         // One ungoverned warm-up call first: the first request pays ~100 ms of connection set-up, which would
         // shrink the first arrival gap and say nothing about the governor (seen in a probe: gaps 99, 201, 200, 200, ...).
-        emb(base, new AiGovernor(0, 1000, 0)).embed("warm-up");
+        ai(base, new AiGovernor(0, 1000, 0)).embed("warm-up");
         reset();
         long delay = 200;
-        EmbeddingProvider e2 = emb(base, new AiGovernor(delay, 1000, 60_000));
+        GeminiClient e2 = ai(base, new AiGovernor(delay, 1000, 60_000));
         ExecutorService pool = Executors.newFixedThreadPool(20);
         List<Future<?>> fs = new ArrayList<>();
         for (int i = 0; i < 20; i++) fs.add(pool.submit(() -> { try { e2.embed("x"); } catch (Exception ignored) {} }));
@@ -54,8 +54,8 @@ public final class GovernorSelfTest {
         // F3: with daily.cap=3 the fourth call makes no network request and takes the fallback path.
         reset();
         AiGovernor g3 = new AiGovernor(10, 3, 0);
-        MatchService s3 = new MatchService(emb(base, g3), rank(base, g3));
-        for (int i = 0; i < 3; i++) s3.tryEmbed(src);
+        MatchService s3 = new MatchService(ai(base, g3));
+        for (int i = 0; i < 3; i++) s3.tryEmbed(src.canonicalText());
         List<Suggestion> out3 = s3.match(src, sv, List.of(cand), vecs);
         check("F3 daily.cap=3: 4th call makes no request (embed hits " + embedHits + ", chat hits " + chatHits + ")",
               embedHits.get() == 3 && chatHits.get() == 0);
@@ -65,16 +65,16 @@ public final class GovernorSelfTest {
         // F4: after a 429 with Retry-After: 2, calls inside the next 2 seconds make no request; the call after does.
         reset();
         AiGovernor g4 = new AiGovernor(10, 1000, 60_000);
-        MatchService s4 = new MatchService(emb(base, g4), rank(base, g4));
+        MatchService s4 = new MatchService(ai(base, g4));
         limitNext = true;
-        s4.tryEmbed(src);                                   // gets the 429
+        s4.tryEmbed(src.canonicalText());                                   // gets the 429
         int afterLimit = embedHits.get();
-        s4.tryEmbed(src);                                   // t ~ 0 s
+        s4.tryEmbed(src.canonicalText());                                   // t ~ 0 s
         Thread.sleep(1000);
-        s4.tryEmbed(src);                                   // t ~ 1 s
+        s4.tryEmbed(src.canonicalText());                                   // t ~ 1 s
         int duringCool = embedHits.get();
         Thread.sleep(1300);                                 // t ~ 2.3 s
-        float[] after = s4.tryEmbed(src);
+        float[] after = s4.tryEmbed(src.canonicalText());
         check("F4 429 + Retry-After 2: no request during the 2 s (hits " + afterLimit + " -> " + duringCool + ")",
               afterLimit == 1 && duringCool == 1);
         check("F4 and the call after the cool-down goes through", embedHits.get() == 2 && after != null);
@@ -82,7 +82,7 @@ public final class GovernorSelfTest {
         // F5: an edit that leaves the canonical text unchanged makes zero embedding calls; changing the description makes one.
         reset();
         AiGovernor g5 = new AiGovernor(10, 1000, 0);
-        MatchService s5 = new MatchService(emb(base, g5), rank(base, g5));
+        MatchService s5 = new MatchService(ai(base, g5));
         MatchService.Embedded first = s5.refreshEmbedding(src, null);
         int h1 = embedHits.get();
         MatchService.Embedded same = s5.refreshEmbedding(src, first.hash());
@@ -97,7 +97,7 @@ public final class GovernorSelfTest {
         // F6: no candidates of the opposite type means zero ranking calls (and a candidate without a vector is no candidate).
         reset();
         AiGovernor g6 = new AiGovernor(10, 1000, 0);
-        MatchService s6 = new MatchService(emb(base, g6), rank(base, g6));
+        MatchService s6 = new MatchService(ai(base, g6));
         s6.match(src, sv, List.of(), Map.of());
         s6.match(src, sv, List.of(cand), Map.of());
         int none = chatHits.get();
@@ -111,8 +111,7 @@ public final class GovernorSelfTest {
         System.exit(failed == 0 ? 0 : 1);
     }
 
-    static EmbeddingProvider emb(String base, AiGovernor g) { return new CompatEmbeddingProvider(base, "k", "fake", null, Duration.ofSeconds(5), g); }
-    static RankingProvider rank(String base, AiGovernor g) { return new CompatRankingProvider(base, "k", "fake", true, Duration.ofSeconds(5), g); }
+    static GeminiClient ai(String base, AiGovernor g) { return new GeminiClient(base, "k", "fake", null, "fake", Duration.ofSeconds(5), g); }
     static void reset() { arrivals.clear(); embedHits.set(0); chatHits.set(0); limitNext = false; }
 
     static void reply(com.sun.net.httpserver.HttpExchange ex, AtomicInteger hits, String body) throws java.io.IOException {

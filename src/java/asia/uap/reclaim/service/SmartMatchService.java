@@ -5,10 +5,7 @@ import asia.uap.reclaim.dao.MatchDAO;
 import asia.uap.reclaim.model.ItemReport;
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.smartmatch.AiGovernor;
-import asia.uap.reclaim.smartmatch.CompatEmbeddingProvider;
-import asia.uap.reclaim.smartmatch.CompatRankingProvider;
-import asia.uap.reclaim.smartmatch.EvalRun;
-import asia.uap.reclaim.smartmatch.EvalRunner;
+import asia.uap.reclaim.smartmatch.GeminiClient;
 import asia.uap.reclaim.smartmatch.MatchService;
 import asia.uap.reclaim.smartmatch.Report;
 import asia.uap.reclaim.smartmatch.Vectors;
@@ -17,7 +14,6 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,8 +32,8 @@ import java.util.logging.Logger;
  * Smart Match as a background job. Filing or editing a report only enqueues its id; ONE worker thread does the embedding,
  * the shortlist and the ranking, so the request never waits on the AI. The queue holds 50 jobs; a full queue drops the job
  * (the report is already saved, and staff can press "Find matches again"). No AI model runs here: calls go out through
- * {@link AiGovernor} to a remote API configured in {@code <tomcat>\conf\smartmatch.properties}. Without a usable key everything
- * else works and the match panel is simply absent.
+ * {@link GeminiClient} and {@link AiGovernor} to a remote API configured in {@code <tomcat>\conf\smartmatch.properties}. Without a
+ * usable key everything else works and the match panel is simply absent.
  */
 public final class SmartMatchService {
     private static final Logger LOG = Logger.getLogger(SmartMatchService.class.getName());
@@ -52,7 +48,7 @@ public final class SmartMatchService {
             r -> { Thread t = new Thread(r, "smartmatch-worker"); t.setDaemon(true); return t; },
             (r, e) -> DROPPED.incrementAndGet());
 
-    private record Config(MatchService svc, AiGovernor gov, String model, String embedModel, String rankModel, int evalReserve, int searchReserve) {}
+    private record Config(MatchService svc, AiGovernor gov, GeminiClient ai, int searchReserve) {}
 
     private static Config config;
     private static long configStamp = Long.MIN_VALUE;
@@ -74,19 +70,12 @@ public final class SmartMatchService {
         if (stamp < 0) return null;
         Properties p = new Properties();
         try (Reader r = Files.newBufferedReader(f)) { p.load(r); } catch (IOException e) { LOG.warning("cannot read " + f); return null; }
-        if (blankKey(p.getProperty("embed.apiKey")) || blankKey(p.getProperty("rank.apiKey"))) return null;
-        Duration timeout = Duration.ofMillis(Long.parseLong(p.getProperty("timeout.ms", "8000")));
-        String dims = p.getProperty("embed.dimensions", "").trim();
+        String key = p.getProperty("apiKey");
+        if (key == null || key.isBlank() || key.startsWith("YOUR_")) return null;
         AiGovernor gov = AiGovernor.fromProperties(p);
-        CompatEmbeddingProvider emb = new CompatEmbeddingProvider(p.getProperty("embed.baseUrl"), p.getProperty("embed.apiKey"),
-                p.getProperty("embed.model"), dims.isEmpty() ? null : Integer.valueOf(dims), timeout, gov);
-        CompatRankingProvider rank = new CompatRankingProvider(p.getProperty("rank.baseUrl"), p.getProperty("rank.apiKey"),
-                p.getProperty("rank.model"), Boolean.parseBoolean(p.getProperty("rank.jsonMode", "true")), timeout, gov);
-        return new Config(new MatchService(emb, rank), gov, emb.modelId(), p.getProperty("embed.model"), p.getProperty("rank.model"),
-                Integer.parseInt(p.getProperty("eval.live.reserve", "10")), Integer.parseInt(p.getProperty("search.reserve", "20")));
+        GeminiClient ai = GeminiClient.fromProperties(p, gov);
+        return new Config(new MatchService(ai), gov, ai, Integer.parseInt(p.getProperty("search.reserve", "20")));
     }
-
-    private static boolean blankKey(String k) { return k == null || k.isBlank() || k.startsWith("YOUR_"); }
 
     public static boolean enabled() { return config() != null; }
 
@@ -101,12 +90,13 @@ public final class SmartMatchService {
     private record Loaded(Report report, String hash, float[] vector) {}
 
     private static void run(int id, Config cfg) {
+        String model = cfg.ai().embedModelId();
         try {
             Loaded l = Db.tx(c -> {
                 Report r = DAO.load(c, id);
                 if (r == null) return null;
-                float[] v = DAO.storedVector(c, id, cfg.model());
-                return new Loaded(r, v == null ? null : DAO.storedHash(c, id, cfg.model()), v);
+                float[] v = DAO.storedVector(c, id, model);
+                return new Loaded(r, v == null ? null : DAO.storedHash(c, id, model), v);
             });
             if (l == null) return;
             float[] vector = l.vector();
@@ -114,10 +104,10 @@ public final class SmartMatchService {
             if (e != null) {
                 if (e.vector() == null) return;                                           // embedding failed or refused: report stays unmatched
                 vector = e.vector();
-                Db.tx(c -> { DAO.saveEmbedding(c, id, e.vector(), cfg.model(), e.hash()); return null; });
+                Db.tx(c -> { DAO.saveEmbedding(c, id, e.vector(), model, e.hash()); return null; });
             }
             Map<Integer, float[]> vectors = new HashMap<>();
-            List<Report> candidates = Db.tx(c -> DAO.candidates(c, l.report(), cfg.model(), vectors));
+            List<Report> candidates = Db.tx(c -> DAO.candidates(c, l.report(), model, vectors));
             var suggestions = MatchService.withReciprocals(cfg.svc().match(l.report(), vector, candidates, vectors));
             if (!suggestions.isEmpty()) Db.tx(c -> { DAO.upsert(c, suggestions); return null; });
             DONE.incrementAndGet();
@@ -148,12 +138,13 @@ public final class SmartMatchService {
     public static List<Hit> search(String type, String description, String where, LocalDate around) {
         Config cfg = config();
         if (cfg == null) return null;
+        String model = cfg.ai().embedModelId();
         String text = Report.searchText(description, where);
-        String key = cfg.model() + '\n' + text;
+        String key = model + '\n' + text;
         float[] cached = QUERY_VECTORS.get(key);
         if (cached == null) {
             if (cfg.gov().dailyCap() - cfg.gov().used() <= cfg.searchReserve()) return null;   // keep the rest for new reports
-            cached = cfg.svc().tryEmbedText(text);
+            cached = cfg.svc().tryEmbed(text);
             if (cached == null) return null;
             QUERY_VECTORS.put(key, cached);
         }
@@ -161,7 +152,7 @@ public final class SmartMatchService {
         Map<Integer, float[]> vectors = new HashMap<>();
         Report searcher = new Report(0, type, "", "", "", "");   // candidates() wants the searcher's type; id 0 excludes nothing
         Map<Integer, Double> score = new HashMap<>();
-        for (Report r : Db.tx(c -> DAO.candidates(c, searcher, cfg.model(), around, vectors))) score.put(r.id(), Vectors.cosine(q, vectors.get(r.id())));
+        for (Report r : Db.tx(c -> DAO.candidates(c, searcher, model, around, vectors))) score.put(r.id(), Vectors.cosine(q, vectors.get(r.id())));
         List<Integer> best = score.keySet().stream().sorted((a, b) -> Double.compare(score.get(b), score.get(a))).limit(10).toList();
         return Db.tx(c -> {
             List<Hit> out = new ArrayList<>();
@@ -172,45 +163,6 @@ public final class SmartMatchService {
             return out;
         });
     }
-
-    // ---- The evaluation run on /admin/smartmatch. Same governor as live matching; sample data only, never item_reports. ----
-
-    private static final EvalRun EVAL = new EvalRun();
-    private static EvalRunner.Corpus sample;
-
-    private static synchronized EvalRunner.Corpus sample() throws IOException {
-        if (sample == null) sample = EvalRunner.sampleCorpus();
-        return sample;
-    }
-
-    /** What the page shows before Start: can today's AI budget hold the whole run, after the reserve kept for real reports? */
-    public static EvalRunner.Plan evalPlan() {
-        Config cfg = config();
-        if (cfg == null) return new EvalRunner.Plan(false, 0, 0, "Smart Match is off: no AI key is configured, so there is nothing to evaluate.");
-        try {
-            return EvalRunner.plan(EvalRunner.callsLeft(sample(), EVAL.vectors(cfg.model())), cfg.gov().used(), cfg.gov().dailyCap(), cfg.gov().coolRemainingSeconds(), cfg.evalReserve());
-        } catch (IOException e) {
-            return new EvalRunner.Plan(false, 0, 0, "The sample data could not be read.");
-        }
-    }
-
-    /** Null when the run started; otherwise the reason it did not (shown to the admin). Re-checks the plan: a disabled button is only a hint. */
-    public static String startEval() {
-        Config cfg = config();
-        EvalRunner.Plan plan = evalPlan();
-        if (cfg == null || !plan.ok()) return plan.message();
-        try {
-            EvalRunner.Corpus corpus = sample();
-            return EVAL.start((progress, stop) -> EvalRunner.run(cfg.svc(), cfg.gov(), corpus, EVAL.vectors(cfg.model()), cfg.evalReserve(), false, progress, stop))
-                    ? null : "An evaluation run is already going.";
-        } catch (IOException e) {
-            return "The sample data could not be read.";
-        }
-    }
-
-    public static void stopEval() { EVAL.stop(); }
-
-    public static EvalRun.Snapshot evalSnapshot() { return EVAL.snapshot(); }
 
     /** The owner and staff or admin may see an item's suggestions; no other student. */
     public static boolean canSee(SessionUser viewer, ItemReport item) {
@@ -239,7 +191,7 @@ public final class SmartMatchService {
 
     public static Status status() {
         Config c = config();
-        return new Status(c != null, c == null ? "" : c.embedModel(), c == null ? "" : c.rankModel(),
+        return new Status(c != null, c == null ? "" : c.ai().embedModel(), c == null ? "" : c.ai().rankModel(),
                 c == null ? 0 : c.gov().used(), c == null ? 0 : c.gov().dailyCap(), c == null ? 0 : c.gov().coolRemainingSeconds(),
                 WORKER.getQueue().size(), highWater, DROPPED.get(), DONE.get(), FAILED.get());
     }

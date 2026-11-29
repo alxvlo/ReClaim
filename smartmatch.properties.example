@@ -1,24 +1,14 @@
 # Copy to <tomcat>\conf\smartmatch.properties (outside the web root; the name is gitignored). Never commit the real file.
-# Remote APIs only: no AI model runs on our server. Every provider below speaks the OpenAI-compatible REST shape,
-# so switching provider is a config change. Without a key, filing, searching and claiming still work; the Smart Match panel is hidden.
+# Remote API only: no AI model runs on our server. Without a key, filing, searching and claiming still work; the Smart Match
+# panel is hidden and Smart Search answers with keyword matches. The file is re-read when it changes (no restart needed).
 
-# --- Option A: Gemini (free tier, no card). Key from aistudio.google.com ---
-embed.baseUrl=https://generativelanguage.googleapis.com/v1beta/openai/
-embed.apiKey=YOUR_GEMINI_KEY
+# Gemini (free tier, no card). Key from aistudio.google.com. One key and one address for both models.
+baseUrl=https://generativelanguage.googleapis.com/v1beta/openai/
+apiKey=YOUR_GEMINI_KEY
 embed.model=gemini-embedding-001
 embed.dimensions=768
-rank.baseUrl=https://generativelanguage.googleapis.com/v1beta/openai/
-rank.apiKey=YOUR_GEMINI_KEY
 # Pick a model your AI Studio project lists as free. 2.5 models are closed to new projects.
 rank.model=gemini-3.5-flash-lite
-rank.jsonMode=false
-
-# --- Option B: Groq for ranking (free tier, no card, not used for training) ---
-# rank.baseUrl=https://api.groq.com/openai/v1/
-# rank.apiKey=YOUR_GROQ_KEY
-# rank.model=llama-3.3-70b-versatile
-# rank.jsonMode=true
-
 timeout.ms=8000
 
 # --- Call governor (AiGovernor): every outbound AI request obeys these ---
@@ -29,11 +19,6 @@ call.delay.ms=6000
 daily.cap=200
 # A 429 or 503 pauses all calls for the Retry-After seconds, or this long when the response has none.
 cool.default.ms=60000
-# The /admin/smartmatch evaluation run needs 180 calls (fewer when it resumes: embeddings from a cut-off run are kept in
-# memory) and shares daily.cap with real reports. It will not start unless daily.cap - calls used today - this reserve
-# covers the calls it still needs, and it stops itself if the reserve is reached. With daily.cap=200 the
-# reserve can be at most 20; raise daily.cap (if your AI Studio limit allows) to keep more for students during a run.
-eval.live.reserve=10
 # Smart Search (/app/search) costs one embedding call per new description (repeats are cached in memory). It stops using
 # the AI, and answers with keyword matches instead, once daily.cap - calls used today is at or below this reserve, so
 # searches cannot use up the calls that matching newly filed reports needs.

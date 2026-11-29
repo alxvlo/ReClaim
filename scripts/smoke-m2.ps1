@@ -4,6 +4,7 @@
 # The Final (F7, F9-F13) writes <TomcatConf>\smartmatch.properties pointing at a fake AI server on 127.0.0.1:18089 and removes it afterwards
 # (an existing file is put back). No real key is used or needed.
 # Folds in the M1 checks that still hold (numbers like "M1-6"); M1 criteria 15-19 (session/cookie storage) are retired.
+# The evaluation-run checks (E1-E4, E9, the web half of E6, F15) are retired with the run itself (spec, "Simplification pass").
 # Every POST gets a CSRF token automatically unless the form already carries a _csrf key.
 param([string]$BaseUrl = "http://localhost:8080/ReClaim", [switch]$FilesOnly,
       [string]$TomcatConf = "C:\Users\alxvlo\Downloads\apache-tomcat-9.0.121\conf")
@@ -150,10 +151,15 @@ Check "F1 smartmatch.properties.example exists, with no localhost AI endpoint" (
 $pipe = @($java | Where-Object { $_.DirectoryName -like '*\smartmatch' })
 $hits = $pipe | Select-String -Pattern 'reclaim\.dao|\bDb\.|java\.sql'
 Check "E5 the smartmatch package (evaluation included) imports nothing from dao, Db or java.sql" ($pipe.Count -gt 0 -and -not $hits) (HitList $hits)
-# E6: the command line and the admin page run the same loop
-$cliOk = Select-String -Path (Join-Path $root "src\java\asia\uap\reclaim\smartmatch\LiveEval.java") -Pattern 'EvalRunner\.run'
-$svcOk = Select-String -Path (Join-Path $root "src\java\asia\uap\reclaim\service\SmartMatchService.java") -Pattern 'EvalRunner\.run'
-Check "E6 LiveEval and SmartMatchService both run the evaluation through EvalRunner.run" ([bool]$cliOk -and [bool]$svcOk) "one of them has its own loop"
+# P2: one class talks to the AI (RateMyProfessor style): GeminiClient is the only source file that makes HTTP requests
+$gone = @("EmbeddingProvider", "RankingProvider", "OpenAiCompat", "CompatEmbeddingProvider", "CompatRankingProvider", "EvalRunner", "EvalRun") |
+    Where-Object { Test-Path (Join-Path $root "src\java\asia\uap\reclaim\smartmatch\$_.java") }
+Check "P2/P3 the provider interfaces, their Compat classes, EvalRunner and EvalRun are gone" (-not $gone) ($gone -join ", ")
+$http = @($java | Select-String -Pattern 'java\.net\.http|HttpURLConnection' -List | ForEach-Object { $_.Path | Split-Path -Leaf })
+Check "P2 GeminiClient.java is the only source file that makes HTTP requests" ($http.Count -eq 1 -and $http[0] -eq "GeminiClient.java") ($http -join ", ")
+# P4: one baseUrl and one apiKey for both models; the retired keys are gone from the example
+Check "P4 the example config has baseUrl= and apiKey=, and no embed/rank baseUrl or apiKey, rank.jsonMode or eval.live.reserve" `
+    (($exLines -match '^baseUrl=') -and ($exLines -match '^apiKey=') -and -not ($exLines -match '^(embed|rank)\.(baseUrl|apiKey)=|^rank\.jsonMode=|^eval\.live\.reserve=')) ""
 # E7: the demo data
 $seedFile = Join-Path $root "db\seed-demo.sql"
 $seedText = if (Test-Path $seedFile) { Get-Content $seedFile -Raw } else { "" }
@@ -613,11 +619,10 @@ function WaitFor([scriptblock]$cond, [int]$seconds = 20) {
     [bool](& $cond)
 }
 function AiMode([string]$m) { Invoke-RestMethod "http://127.0.0.1:$aiPort/mode?m=$m" | Out-Null }
-function AiCalls { $s = Invoke-RestMethod "http://127.0.0.1:$aiPort/stats"; if ($s -match 'embed=(\d+) chat=(\d+)') { [int]$Matches[1] + [int]$Matches[2] } else { -1 } }
+# P4: the config in its one-baseUrl, one-apiKey form. The model id carries $stamp, so only this run's reports have vectors for it.
 function AiConf([int]$cap) {
-    @("embed.baseUrl=http://127.0.0.1:$aiPort/v1/", "embed.apiKey=test", "embed.model=fake-embed-$stamp",
-      "rank.baseUrl=http://127.0.0.1:$aiPort/v1/", "rank.apiKey=test", "rank.model=fake-rank", "rank.jsonMode=true",
-      "timeout.ms=3000", "call.delay.ms=50", "daily.cap=$cap", "cool.default.ms=1000", "eval.live.reserve=10") | Set-Content $aiConf
+    @("baseUrl=http://127.0.0.1:$aiPort/v1/", "apiKey=test", "embed.model=fake-embed-$stamp", "rank.model=fake-rank",
+      "timeout.ms=3000", "call.delay.ms=50", "daily.cap=$cap", "cool.default.ms=1000") | Set-Content $aiConf
 }
 try {
     if (Test-Path $aiConf) { Move-Item $aiConf $aiBackup -Force }
@@ -646,9 +651,7 @@ try {
     $aiProc = Start-Process $jdkJava -ArgumentList "-cp", "`"$(Join-Path $root 'build\web\WEB-INF\classes');$gsonJar`"", "asia.uap.reclaim.smartmatch.FakeAiServer", $aiPort, "`"$aiLog`"" -PassThru -WindowStyle Hidden
     $up = WaitFor { try { (Invoke-RestMethod "http://127.0.0.1:$aiPort/stats") -match "embed=" } catch { $false } } 15
     Check "F-setup fake AI server is up on port $aiPort" $up "the server did not start (is build\web\WEB-INF\classes built?)"
-    @("embed.baseUrl=http://127.0.0.1:$aiPort/v1/", "embed.apiKey=test", "embed.model=fake-embed-$stamp",
-      "rank.baseUrl=http://127.0.0.1:$aiPort/v1/", "rank.apiKey=test", "rank.model=fake-rank", "rank.jsonMode=true",
-      "timeout.ms=3000", "call.delay.ms=50", "daily.cap=100000", "cool.default.ms=1000") | Set-Content $aiConf
+    AiConf 100000
 
     # F13: an invalid key (the provider answers 401). Same result: report saved, no panel, no error.
     AiMode "401"
@@ -744,56 +747,14 @@ try {
     $hw = if ($st -match 'Queue high-water mark</dt>\s*<dd[^>]*>(\d+)') { [int]$Matches[1] } else { -1 }
     Check "F7 the match queue never exceeded 50 (high-water $hw)" ($hw -ge 0 -and $hw -le 50) "admin page: /admin/smartmatch missing or has no 'Queue high-water'"
 
-    # ---- The evaluation run (E1 to E4, E6, E9) --------------------------------------------------------
-    # Let the F7 burst finish matching so it cannot add calls to the counts below.
-    $quiet = WaitFor { $a = AiCalls; Start-Sleep -Seconds 3; $a -eq (AiCalls) } 240
-    Check "E-setup the match queue has drained before the evaluation checks" $quiet "calls were still arriving after 240 s"
-
-    # E1: cap 100 minus the reserve of 10 leaves 90, below the 180 calls needed: the page says so and a forced POST starts nothing.
-    AiConf 100
+    # P3: /admin/smartmatch is a read-only status page. An admin's POST, with a valid token, is 405 and starts nothing.
     $pg = (Req $dj GET "/admin/smartmatch").Body
-    Check "E1 cap 100: the page says 'Need 180 calls, only 90 available' and the Start button is disabled" `
-        ($pg -match "Need 180 calls, only 90 available" -and $pg -match '<button[^>]*disabled[^>]*>Start evaluation') ""
-    $c0 = AiCalls
-    $rf = Req $dj POST "/admin/smartmatch" @{ action = "start" }
-    $pg = (Req $dj GET "/admin/smartmatch").Body
-    Check "E1 a forced POST start is refused: no AI call is made and nothing is running" `
-        ($rf.Code -eq 302 -and $pg -notmatch "Running:" -and $pg -notmatch "Result:" -and (AiCalls) -eq $c0) "calls $c0 -> $(AiCalls)"
-    # Access: CSRF token, student, staff.
+    Check "P3 the status page has no Start or Stop button" ($pg -match "Queue high-water mark" -and $pg -notmatch "(?i)<button[^>]*>\s*(Start|Stop)") ""
+    Check "P3 an admin's POST /admin/smartmatch with a valid CSRF token is 405" ((Req $dj POST "/admin/smartmatch" @{ action = "start" }).Code -eq 405) ""
+    # E-access (kept from the evaluation run): a POST without a token, and a student or staff user, are still refused.
     Check "E-access POST /admin/smartmatch without a CSRF token is 403" ((Raw $dj POST "/admin/smartmatch" @{ action = "start" }).Code -eq 403) ""
     Check "E-access a student and a staff user get 403 on POST /admin/smartmatch" `
         ((Req $sa.Jar POST "/admin/smartmatch" @{ action = "start" }).Code -eq 403 -and (Req $sj POST "/admin/smartmatch" @{ action = "start" }).Code -eq 403) ""
-
-    # E2, E4, E6: with room in the budget a run starts; a second Start is refused; it finishes with 120 + 60 calls and no more.
-    AiConf 100000
-    $pg = (Req $dj GET "/admin/smartmatch").Body
-    Check "E1 plenty of budget: the page says '180 calls needed' and Start is enabled" ($pg -match "180 calls needed" -and $pg -notmatch '<button[^>]*disabled[^>]*>Start evaluation') ""
-    $c1 = AiCalls
-    function BoardIds { ([regex]::Matches((Req $dj GET "/app/board").Body, 'items/view\?id=(\d+)') | ForEach-Object { $_.Groups[1].Value }) -join "," }
-    $boardBefore = BoardIds
-    Req $dj POST "/admin/smartmatch" @{ action = "start" } | Out-Null
-    Req $dj POST "/admin/smartmatch" @{ action = "start" } | Out-Null
-    $pg = (Req $dj GET "/admin/smartmatch").Body
-    Check "E2 a second Start while the run is going is refused ('already going') and the first keeps running" ($pg -match "already going" -and ($pg -match "Running:" -or $pg -match "Result:")) ""
-    $done = WaitFor { (Req $dj GET "/admin/smartmatch").Body -match "Result: all 60 queries" } 180
-    $pg = (Req $dj GET "/admin/smartmatch").Body
-    Check "E6 the run finishes with all 60 queries and shows the measures against their targets" `
-        ($done -and $pg -match "recall@10" -and $pg -match "at least 90%" -and $pg -match "at least 70%" -and $pg -match "under 5000 ms") "finished=$done"
-    Check "E6 exactly 180 AI calls were made: 120 embeddings and 60 rankings, none wasted (made $((AiCalls) - $c1))" (((AiCalls) - $c1) -eq 180) ""
-    Check "E5 the evaluation added no report: the board lists the same items before and after the run" `
-        ($boardBefore -ne "" -and $boardBefore -eq (BoardIds)) "before [$boardBefore] after [$(BoardIds)]"
-
-    # E9: the 120 embeddings are kept in memory for this model (the fake model id carries $stamp, so every smoke run starts clean).
-    Check "E9 after a full run the page says '60 calls needed': only the rankings are left, the embeddings are reused" ((Req $dj GET "/admin/smartmatch").Body -match "\b60 calls needed") ""
-
-    # E3 and E4: Stop ends the run before the next call and keeps the partial numbers, labelled incomplete.
-    $c2 = AiCalls
-    Req $dj POST "/admin/smartmatch" @{ action = "start" } | Out-Null
-    Req $dj POST "/admin/smartmatch" @{ action = "stop" } | Out-Null
-    $stopped = WaitFor { (Req $dj GET "/admin/smartmatch").Body -match "incomplete \(\d+ of 60 queries\)" } 60
-    $pg = (Req $dj GET "/admin/smartmatch").Body
-    Check "E3 Stop: the run ends as 'incomplete (n of 60 queries)' with the reason, after far fewer than 180 calls (made $((AiCalls) - $c2))" `
-        ($stopped -and $pg -match "stopped by an admin" -and ((AiCalls) - $c2) -lt 30) "stopped=$stopped"
 } finally {
     if ($aiProc -and -not $aiProc.HasExited) { Stop-Process -Id $aiProc.Id -Force }
     Remove-Item $aiConf -ErrorAction SilentlyContinue

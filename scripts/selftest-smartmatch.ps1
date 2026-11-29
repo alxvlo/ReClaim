@@ -1,4 +1,4 @@
-# Smart Match self-tests: F2 to F6 (GovernorSelfTest), F8 (FailureSelfTest), E1 to E4, E6, E9 and E10 (EvalSelfTest). Fake server on localhost, no key, no Tomcat, no MySQL.
+# Smart Match self-tests: F2 to F6 (GovernorSelfTest), F8 (FailureSelfTest), E6 and E10 for LiveEval (EvalSelfTest). Fake server on localhost, no key, no Tomcat, no MySQL.
 # Needs a JDK (javac); JAVA_HOME is used when set, else the Adoptium 21 install on this machine.
 $root = Split-Path $PSScriptRoot -Parent
 $jdk = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot' }
