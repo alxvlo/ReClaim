@@ -11,39 +11,47 @@
 <body>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="role" value="${sessionScope.currentUser.role}"/>
-<nav class="navbar navbar-expand-md navbar-dark navbar-reclaim mb-4">
+<%-- The servlet path the request came in on (pages are forwarded to), so the current tab can be marked. --%>
+<c:set var="here" value="${requestScope['javax.servlet.forward.servlet_path']}"/>
+<nav class="navbar navbar-expand-lg navbar-dark navbar-reclaim mb-4">
     <div class="container">
         <a class="navbar-brand fw-bold" href="${ctx}/app/board">ReClaim</a>
         <c:choose>
             <c:when test="${not empty sessionScope.currentUser}">
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                        aria-controls="mainNav" aria-expanded="false" aria-label="Menu"><span class="navbar-toggler-icon"></span></button>
+                <div class="collapse navbar-collapse" id="mainNav">
                 <ul class="navbar-nav me-auto flex-wrap">
-                    <li class="nav-item"><a class="nav-link" href="${ctx}/app/board">Board</a></li>
-                    <li class="nav-item"><a class="nav-link nav-ai" href="${ctx}/app/search">Smart Search <span class="badge ai-badge">AI</span></a></li>
+                    <li class="nav-item"><a class="nav-link${here == '/app/board' ? ' active" aria-current="page' : ''}" href="${ctx}/app/board">Board</a></li>
+                    <li class="nav-item"><a class="nav-link nav-ai${here == '/app/search' ? ' active" aria-current="page' : ''}" href="${ctx}/app/search">Smart Search <span class="badge ai-badge">AI</span></a></li>
                     <c:if test="${role != 'ADMIN'}">
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/app/reports/new">Report an item</a></li>
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/app/reports/mine">My reports</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/app/reports/new' ? ' active" aria-current="page' : ''}" href="${ctx}/app/reports/new">Report an item</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/app/reports/mine' ? ' active" aria-current="page' : ''}" href="${ctx}/app/reports/mine">My reports</a></li>
                     </c:if>
                     <c:if test="${role == 'STUDENT'}">
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/app/claims/mine">My claims</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/app/claims/mine' ? ' active" aria-current="page' : ''}" href="${ctx}/app/claims/mine">My claims</a></li>
                     </c:if>
                     <c:if test="${role == 'STAFF'}">
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/staff/reports">Reports</a></li>
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/staff/claims">Claims queue</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/staff/reports' ? ' active" aria-current="page' : ''}" href="${ctx}/staff/reports">Reports</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/staff/claims' ? ' active" aria-current="page' : ''}" href="${ctx}/staff/claims">Claims queue</a></li>
                     </c:if>
                     <c:if test="${role == 'ADMIN'}">
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/accounts">Accounts</a></li>
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/reports">Reports</a></li>
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/claims">Claims</a></li>
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/logs">Activity log</a></li>
-                        <li class="nav-item"><a class="nav-link" href="${ctx}/admin/smartmatch">Smart Match</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/admin/accounts' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/accounts">Accounts</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/admin/reports' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/reports">Reports</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/admin/claims' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/claims">Claims</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/admin/logs' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/logs">Activity log</a></li>
+                        <li class="nav-item"><a class="nav-link${here == '/admin/smartmatch' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/smartmatch">Smart Match</a></li>
                     </c:if>
                 </ul>
-                <span class="navbar-text me-3">Signed in as <strong><c:out value="${sessionScope.currentUser.name}"/></strong>
-                    <span class="badge role-badge bg-secondary"><c:out value="${sessionScope.currentUser.roleLabel}"/></span></span>
-                <form method="post" action="${ctx}/logout" class="d-inline">
-                    <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
-                    <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
-                </form>
+                <div class="d-flex flex-wrap align-items-center gap-2 py-2 py-lg-0">
+                    <span class="navbar-text">Signed in as <strong><c:out value="${sessionScope.currentUser.name}"/></strong>
+                        <span class="badge role-badge bg-secondary"><c:out value="${sessionScope.currentUser.roleLabel}"/></span></span>
+                    <form method="post" action="${ctx}/logout" class="d-inline">
+                        <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
+                        <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
+                    </form>
+                </div>
+                </div>
             </c:when>
             <c:otherwise>
                 <div class="ms-auto">

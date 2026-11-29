@@ -1,5 +1,5 @@
 -- Demo data. Run once as root after schema.sql, on the empty database (it only inserts):
---   & "C:\Program Files\MySQL\MySQL Server 26.7\bin\mysql.exe" -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/seed.sql"
+--   & "C:\Program Files\MySQL\MySQL Server 26.7\bin\mysql.exe" --commands -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/seed.sql"
 -- All three accounts use the password  password123  (PBKDF2 hash below, generated with util/Passwords.hash).
 -- Change or remove them before any real use.
 USE reclaim;

@@ -1,5 +1,5 @@
 -- ReClaim schema (M2 + Smart Match columns for the Final). Run as root after setup-local.sql:
---   & "C:\Program Files\MySQL\MySQL Server 26.7\bin\mysql.exe" -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/schema.sql"
+--   & "C:\Program Files\MySQL\MySQL Server 26.7\bin\mysql.exe" --commands -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/schema.sql"
 -- Source: DEVELOPMENT-GUIDE.md section 6, adapted for first/last name, academic term,
 -- soft-delete reason and abuse flags (spec 2026-11-08-m2-final-design.md).
 USE reclaim;

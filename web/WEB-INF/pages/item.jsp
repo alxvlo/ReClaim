@@ -1,6 +1,8 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <c:set var="title" value="${item.itemName}"/>
+<%-- Read before header.jsp shows and removes the one-shot flash: true only on the first view after filing (spec U5). --%>
+<c:set var="justFiled" value="${sessionScope.flash == 'Report filed.'}"/>
 <%@ include file="../includes/header.jsp" %>
 <p><a href="${ctx}/app/board">&larr; Back to board</a></p>
 <c:if test="${item.status == 'REMOVED'}">
@@ -44,28 +46,32 @@
     </div>
 </div>
 
+<c:if test="${justFiled}">
+    <div class="card next-card mt-3">
+        <div class="card-body">
+            <h2 class="h5">What happens next</h2>
+            <ol class="mb-0">
+                <c:if test="${item.type == 'FOUND'}">
+                    <li>Bring the item to the custody desk<c:if test="${not empty initParam['reclaim.desk']}"> (<c:out value="${initParam['reclaim.desk']}"/>)</c:if> so staff can check it in. Nobody can claim it until they do.</li>
+                </c:if>
+                <c:if test="${matches != null}">
+                    <li>Smart Match is comparing it with ${item.type == 'LOST' ? 'found' : 'lost'} reports. Likely ones appear further down this page.</li>
+                </c:if>
+                <c:if test="${item.type == 'LOST'}">
+                    <c:url var="askUrl" value="/app/search"><c:param name="type" value="LOST"/><c:param name="text" value="${item.itemName}"/></c:url>
+                    <li>Look through what has been found: <a href="<c:out value='${askUrl}'/>">Smart Search</a>.</li>
+                </c:if>
+                <li>Follow it under <a href="${ctx}/app/reports/mine">My reports</a>. You can edit it while it is open.</li>
+            </ol>
+        </div>
+    </div>
+</c:if>
+
+<%@ include file="../includes/custody_rail.jsp" %>
+
 <div class="d-flex flex-wrap gap-2 mt-3">
-    <c:if test="${canClaim}">
-        <a class="btn btn-primary" href="${ctx}/app/claims/new?itemId=${item.id}">Claim this item</a>
-    </c:if>
     <c:if test="${canEdit}">
         <a class="btn btn-outline-secondary" href="${ctx}/app/reports/edit?id=${item.id}">Edit report</a>
-    </c:if>
-    <c:if test="${canVerify}">
-        <form method="post" action="${ctx}/staff/reports/verify" class="d-inline">
-            <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
-            <input type="hidden" name="id" value="${item.id}">
-            <c:choose>
-                <c:when test="${item.verified}">
-                    <input type="hidden" name="action" value="unverify">
-                    <button type="submit" class="btn btn-outline-secondary">Remove verification</button>
-                </c:when>
-                <c:otherwise>
-                    <input type="hidden" name="action" value="verify">
-                    <button type="submit" class="btn btn-success">Item is at the desk: verify</button>
-                </c:otherwise>
-            </c:choose>
-        </form>
     </c:if>
     <c:if test="${canRematch}">
         <form method="post" action="${ctx}/staff/reports/rematch" class="d-inline">
@@ -74,24 +80,9 @@
             <button type="submit" class="btn btn-outline-secondary">Find matches again</button>
         </form>
     </c:if>
-    <c:if test="${canReturn}">
-        <form method="post" action="${ctx}/staff/reports/status" class="d-inline">
-            <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
-            <input type="hidden" name="id" value="${item.id}">
-            <input type="hidden" name="status" value="RETURNED">
-            <button type="submit" class="btn btn-outline-primary">Mark as returned</button>
-        </form>
-    </c:if>
 </div>
 
 <jsp:include page="match_panel.jsp"/>
-
-<c:if test="${not empty myClaim}">
-    <div class="alert alert-info mt-3">
-        You have a claim on this item: <strong><c:out value="${myClaim.status}"/></strong>.
-        <a href="${ctx}/app/claims/mine">See my claims</a>
-    </div>
-</c:if>
 
 <c:if test="${canRemove or canFlag}">
     <div class="row g-3 mt-1">

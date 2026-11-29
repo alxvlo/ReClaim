@@ -129,6 +129,20 @@ S6. A date ("when") keeps only reports dated within 14 days either side. An empt
 S7. The results page offers "File it as a report" (not for admins), which opens the report form with the type, description, place and date already filled in.
 S8. F9 covers the search too: no searcher's name or email appears in any outbound AI request.
 
+**UI pass (added 2026-11-10, chosen by an ADHD pass; user picked "all four" in chat)**
+
+The user asked for better UI/UX for function and looks, keeping Bootstrap. Custody desk details given by the user in chat: ACB 1.5, Monday to Friday, 8:00 am to 4:30 pm (no ID rule was given, so none is shown). All of it is JSP, CSS and one `web.xml` value; no Java, schema or servlet change.
+
+U1. On every signed-in page the navbar has a `navbar-toggler` button whose `data-bs-target` names the id of a `collapse navbar-collapse` element, and the Smart Search link and the "Signed in as" line are inside that element (so on a phone the links fold behind one button instead of stacking above the page).
+U2. A FOUND item's page shows a custody rail of four steps, Reported, At the desk, Claimed, Returned, with exactly the current step marked `aria-current="step"`: OPEN and not verified is Reported, OPEN and verified is At the desk, CLAIMED is Claimed, RETURNED is Returned. The order follows the rules: `ClaimService.approve` needs the desk check first. A LOST item and a REMOVED item show no rail. The status badge stays (M2-19, M2-21). No rail text contains "Verified at" (M2-18 checks that it is gone after an unverify).
+U3. The actions that move an item along sit on the rail: the staff verify button on the desk step and the student's "Claim this item" button on the claim step.
+U4. A board search with a query and no results still says "No reports match" and, for a student or staff, also links to `/app/reports/new` with `type=LOST` (or `FOUND` when the board was filtered to lost items: someone browsing lost reports has found something) and `description=` the query, and to `/app/search` with `text=` the query. (Corrected 2026-11-10 before any code: the first draft said FOUND for a found-only board, which is backwards.) An admin gets neither link (admins do not file reports).
+U5. The first item page after filing a report shows a "What happens next" card; the next load of the same page does not (the same one-shot rule as M1-25). For a FOUND report the card names the custody desk (ACB 1.5).
+U6. "Where to go" (ACB 1.5, the days and 4:30 pm) shows on every FOUND item page until the item is returned (and not on a removed one), never on a LOST item page, and on My claims beside an APPROVED claim whose item is not yet returned (never beside a PENDING or REJECTED one). The text comes from one `web.xml` context-param, `reclaim.desk`; an empty value hides the line.
+U7. Each board card shows a reference "No. " plus the report id padded to at least 4 digits, and prints LOST or FOUND as text, so the LOST/FOUND edge colour is never the only cue.
+
+Not checked by the script for U1 to U7: how it looks at phone width and the contrast of the new colours (computed by hand from the CSS, see `docs/final.md`).
+
 **Not checked by the script:** visual layout and contrast, the real defence-day network, and Gemini's actual free-tier quota at the time (read it in AI Studio and record it in the slides).
 
 ## Plan outline (after approval)

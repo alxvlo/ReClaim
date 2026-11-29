@@ -1,6 +1,6 @@
 -- Demo data for Smart Match: the 120 sample reports from smartmatch-poc/data (30 lost/found pairs + 60 distractors, 60 LOST and 60 FOUND).
 -- Run once as root AFTER seed.sql, on the same database (it only inserts):
---   & "C:\Program Files\MySQL\MySQL Server 26.7\bin\mysql.exe" -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/seed-demo.sql"
+--   & "C:\Program Files\MySQL\MySQL Server 26.7\bin\mysql.exe" --commands -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/seed-demo.sql"
 -- LOST reports belong to the demo student (user 1), FOUND reports to the demo staff user (user 2), so the student can claim what staff "found".
 -- Nothing is embedded and no AI call is made: staff press "Find matches again" on an item, or file/edit a report, to start Smart Match.
 -- Generated from pairs.json and distractors.json in src/java/asia/uap/reclaim/smartmatch; dates are spread over the last 20 days.

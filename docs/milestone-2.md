@@ -6,7 +6,7 @@ against a running Tomcat and MySQL. This file says how to set it up and what the
 ## Set up (once)
 
 1. **Database.** Edit the password in `db/setup-local.sql`, then as MySQL root run `db/setup-local.sql`, `db/schema.sql`, `db/seed.sql` in that order
-   (the exact PowerShell commands are in each file's first lines; `<` redirection does not work in PowerShell, use `-e "source ..."`).
+   (the exact PowerShell commands are in each file's first lines; `<` redirection does not work in PowerShell, use `--commands -e "source ..."`; MySQL 26 clients ignore `source` without `--commands`).
    The first creates an empty `reclaim` database and a `reclaim_app` user limited to it. Nothing existing is touched.
 2. **Tomcat.** `pwsh scripts\configure-tomcat.ps1` installs the MySQL JDBC driver into `<tomcat>\lib` and adds the `jdbc/reclaim` pool to
    `<tomcat>\conf\context.xml`, asking for the `reclaim_app` password with a hidden prompt. The password lives only in Tomcat's conf, so the WAR and the repo

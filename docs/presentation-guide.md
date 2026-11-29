@@ -1,150 +1,167 @@
-# ReClaim — 10-Minute Presentation Guide (Milestone 1)
+# ReClaim — 10-Minute Presentation Script (Final)
 
-> **Milestone 1 snapshot.** The storage answers below are superseded: since Milestone 2 all reports live in MySQL and every user sees the same board. See `docs/milestone-2.md`.
+Draft, 2026-11-10. One presenter. The script follows one lost calculator from "I lost it" to "I got it back", so the website tells the story. Every line under **Say** can be read as is. Nothing here needs you to read code aloud.
 
-Draft, 2026-10-12. Written for presenters who are comfortable with the *idea* of the project but not with the code. Nothing here requires you to read Java aloud. Every technical point comes with a plain-language version you can say as-is, and a "if asked" line for when someone digs deeper.
+## The one sentence
 
-Assumptions to confirm: three presenters (A, B, C), a live demo on a laptop with Tomcat already running, and a mixed audience (instructor plus classmates). If you are two or four people, merge or split the segments; the time budget stays the same.
+"ReClaim is a campus lost-and-found website: you report what you lost or found, the AI suggests matches, staff check the item and the claim, and the owner gets it back."
 
-## The one sentence everyone must be able to say
-
-"ReClaim is a campus lost-and-found website where a student reports an item they lost or found, and anyone signed in can search the board to match it."
-
-If a presenter forgets everything else, they say that sentence and move on.
+If you lose your place, say that sentence and move on to the next step.
 
 ## Time budget
 
-| # | Segment | Time | Who | Goal |
-| :-- | :-- | :-- | :-- | :-- |
-| 1 | Problem and what we built | 1:30 | A | Audience knows why this exists and what Milestone 1 covers |
-| 2 | How it is put together | 2:00 | B | Audience can picture the pieces and how a request travels |
-| 3 | Live demo | 3:30 | C (A or B drives the narration) | Audience sees register → report → search → view work |
-| 4 | Technical decisions and safety | 1:30 | B | Audience trusts the design choices, including the honest limits |
-| 5 | What is next and close | 1:30 | A | Audience knows Milestone 2 and the final plan |
-
-Total 10:00. Rehearse once with a timer; segment 3 is the one that overruns, so cut a demo step before you cut anything else (see "If you are running late").
-
-## Segment 1 — Problem and what we built (A, 1:30)
-
-Say, in your own words:
-
-- On campus, lost items go to a guard desk, a group chat, or nowhere. There is no single place to look, and no record of who got what back.
-- ReClaim is that single place. The full idea is *report → search → claim → verify → resolve*, with three kinds of user: Student, Staff, Admin.
-- Milestone 1 is the first slice, on purpose small: **register, log in, file a lost or found report, search the board, open an item.** Claims, staff and admin tools come in Milestone 2 and the final.
-- It is built the way the course asked: JSP pages and Servlets running on Tomcat, with sessions and cookies as storage instead of a database for now.
-
-Plain-language gloss for "JSP and Servlets": *the JSP is the page the user sees; the Servlet is the code that decides what page to show and what to save.*
-
-## Segment 2 — How it is put together (B, 2:00)
-
-Show one slide: the picture below, drawn as boxes and arrows. This is the only architecture slide you need.
-
-```
-Browser  →  Filter (gatekeeper)  →  Servlet (decides)  →  DAO (stores/finds data)
-                                          │
-                                          └──→  JSP (the page that comes back)
-```
-
-Walk left to right, one sentence each:
-
-1. **Browser** sends a request, for example "show me the board".
-2. **Filter** is the security guard at the door. Anything under `/app/` needs you to be logged in; if you are not, you are sent to the login page. (`AuthFilter`)
-3. **Servlet** is the manager. It reads what you asked for, asks the DAO for data, and picks the page to show. (`BoardServlet`, `LoginServlet`, and so on: six in total.)
-4. **DAO** is the filing clerk. It is the only code that touches stored data: save a report, find a report, find a user. (`ItemReportDAO`, `UserDAO`)
-5. **JSP** is the page template that turns the data into HTML. The pages sit in a protected folder, so you cannot type their address directly; you can only reach them through a servlet.
-
-The name for this arrangement is **MVC** (Model, View, Controller): the models are the data shapes (an item report, a user), the views are the JSPs, the controllers are the servlets. Say the term once, then use the plain words.
-
-The point to land: *because the DAO is the only part that knows where data lives, Milestone 2 can swap in a real MySQL database by changing the DAO and leaving the servlets and pages alone.*
-
-If asked: "Why no service layer?" — Milestone 1 has no business rules beyond checking the form, so a service would be an empty middle step. It arrives in Milestone 2 when claims bring real rules.
-
-## Segment 3 — Live demo (C, 3:30)
-
-Before you present: Tomcat running, app open at `http://localhost:8080/ReClaim/`, browser on the login page, zoom the browser to 125% so the back row can read it. Have the demo login ready: `student@reclaim.test` / `password123`. Use a fresh registration email you have not used before (for example `presenter1@reclaim.test`).
-
-Narrate what is happening, not what you are clicking. Each step has the sentence to say.
-
-| Step | Do | Say | ~Time |
+| # | Part | Time | Goal |
 | :-- | :-- | :-- | :-- |
-| 1 | Open the site address while logged out | "We typed the board address but landed on login. That is the gatekeeper sending us away because we are not signed in." | 0:20 |
-| 2 | Register a new account | "A new user signs up. Rules are checked here: valid email, names filled in, password at least 8 characters." Submit a bad form first (short password) to show the error list, then fix it. | 0:50 |
-| 3 | Land on the board | "We are in. Top right shows who is signed in and their role. The green message is a one-time confirmation." Point at the four sample reports. | 0:20 |
-| 4 | File a report | Click Report an item. "Lost or found, what it is, a description, where, and when." Submit. | 0:50 |
-| 5 | Item page opens | "We were sent to the new item page with 'Report filed'. Note it shows 'Reported by' with a short name only, so we do not publish full names." | 0:20 |
-| 6 | Search the board | Type a word from the new item, then switch the Lost/Found filter. "Search covers the name, the description and the location." | 0:30 |
-| 7 | Log out | "Logging out sends us back to login with a confirmation." | 0:10 |
+| 1 | The problem | 1:00 | Why this exists |
+| 2 | How it works | 1:00 | One picture of the pieces |
+| 3 | Live demo | 6:00 | One item, from lost to returned |
+| 4 | The AI, honestly | 1:15 | What it does, what it scored, how it stays safe |
+| 5 | Close | 0:45 | Limits, next steps, questions |
 
-Two optional moments if time allows (cut them first if not):
+Aim for 9:30 in rehearsal. The demo is what runs over; see "If you are running late".
 
-- Submit the same report twice: the second is refused as "already filed". Say: "The app stops accidental double posts."
-- Press the browser's refresh after filing a report. Nothing is filed twice. Say: "After every form submit the server redirects, so refreshing is safe."
+## Before you start (do this the day before and again 30 minutes before)
 
-**Backup if the demo breaks:** take screenshots of steps 2, 3, 4 and 6 beforehand and put them in the slide deck. If Tomcat will not start or the page errors, say "let us show you the recorded screens" and carry on. Do not debug live.
+> **Superseded for the Escriva demo (2026-11-11):** use `docs/demo-setup.md` instead of the steps below. Its AI test then points you to `docs/demo-script-ai.md` or `docs/demo-script-no-ai.md`. The warm-up below skips a step: the found items must be matched first, or the "Possible matches" panel stays empty on fresh data.
 
-## Segment 4 — Technical decisions and safety (B, 1:30)
+1. **Data.** Load `db/seed.sql`, then `db/seed-demo.sql` (the 120 sample reports). The demo student owns the LOST reports; the demo staff user owns the FOUND ones, so the student can claim them.
+2. **Smart Match on.** `<tomcat>\conf\smartmatch.properties` has the key. Open `/admin/smartmatch` and check it says on, with calls left today (you need about 20).
+3. **Warm up the AI** (so nothing waits on stage):
+   - As staff, open the student's LOST report **"Casio scientific calculator"** and press **Find matches again**. Wait about 30 seconds and reload: the "Possible matches" panel should list the silver calculator.
+   - As the student, run the exact Smart Search from demo step 3 once. Repeats are cached, so on stage it answers at once. **Do not restart Tomcat after this**, or the cache is gone.
+4. **Three windows, already logged in** (each keeps its own session):
+   - Chrome: **Student** `student@reclaim.test`
+   - Chrome incognito: **Staff** `staff@reclaim.test`
+   - Edge (or Firefox): **Admin** `admin@reclaim.test`
+   - All passwords: `password123`. Zoom each window to 125%.
+5. **Item to claim:** the FOUND report **"silver calculator with a name written in marker on the back"**. It must still be OPEN and not verified. If you rehearsed with it, reload the database.
+6. **Backup:** screenshots of every demo step in the slide deck.
 
-Pick three, say each in two sentences, and stop. They are ordered so the first is the most impressive to a non-technical audience.
+## Part 1 — The problem (1:00)
 
-1. **Passwords are never stored as typed.** "We store a scrambled version, produced by a slow, salted method called PBKDF2, so even we cannot read anyone's password. 'Salted' means two people with the same password get different scrambles." (`Passwords.java`, built into Java, no extra library.)
-2. **User text cannot attack other users.** "Anything a user types is shown as plain text, not run as code. We tested it by typing a script tag into a report: it appears on the page as text and does nothing." (Acceptance check 10.)
-3. **Storage follows the instructor's rule.** "Data is kept per browser session and in cookies, never in one shared place on the server. That came from instructor feedback: shared server memory is not where data belongs. The cost is that each browser sees only its own reports plus four sample ones."
+**Say:**
 
-Say the honest limits in one breath, because owning them reads as maturity, not weakness: "Reports disappear when the session ends after 30 minutes idle, and a second browser cannot see them. That is a known limit of using sessions and cookies, and it ends when MySQL arrives in Milestone 2."
+- "When you lose something on campus, where do you look? The guard house, a group chat, a Facebook post. There's no single place."
+- "And when something is handed over, there's no record of who got it, or why."
+- "ReClaim is that single place. Students report what they lost or found. Staff hold the item and check every claim. Admins manage accounts and see everything that happened."
+- "The flow is: report, search, claim, verify, return."
+- "On top of that we added AI Smart Match. It reads the descriptions and suggests which lost report goes with which found report."
 
-If you have a spare ten seconds: the project is checked by a script of 29 acceptance checks written before the code, covering login, validation, search, the script-tag test and the cookie handling. Do not read the checks out. The sentence is enough: "Our requirements were written as checks before we built, and the script runs them against the live site."
+## Part 2 — How it works (1:00)
 
-Be careful here: only say the script passes if someone has run it against the deployed app this week. If nobody has, say "we wrote 29 checks" and not "all 29 pass".
+Show one slide with this picture:
 
-## Segment 5 — What is next and close (A, 1:30)
+```
+Browser → Filter → Servlet → Service → DAO → MySQL
+                      │
+                      └→ JSP (the page you see)
 
-- **Milestone 2:** a real MySQL database, so reports are shared between everyone; the claim flow (someone says "that is mine" and proves it); Staff who review claims; Admins who manage users. Instructor requests already on the list: a claim button on the item page, suspend users, record a reason when anything is deleted, pagination and sorting on admin tables.
-- **Final:** an AI "Smart Match" that suggests likely matches between lost and found reports, using only item descriptions and never personal data.
-- Close with the one sentence from the top, then "Questions?"
+Smart Match:  report saved → background worker → Gemini (remote) → suggestions saved
+```
 
-## Plain-language glossary (keep on a cue card)
+**Say:**
+
+- "The browser asks for a page."
+- "The filter is the guard at the door. You must be logged in, and staff and admin pages check your role."
+- "The servlet decides what to do. The service holds the rules, like 'you can't claim your own item'. The DAO is the only part that talks to the database."
+- "The JSP is the page that comes back."
+- "Smart Match runs on the side. Saving a report never waits for the AI."
+- "Built on JSP, Servlets, Tomcat 9 and MySQL, as the course asks."
+
+## Part 3 — Live demo (6:00)
+
+Talk about what is happening, not about what you click. Keep each line short.
+
+| # | Window | Do | Say | ~Time |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | Student | Show the **Board**. Point at a card's LOST or FOUND label, "No. 0123", the filters. | "This is the board, everything reported on campus. Each card says lost or found in words, and has a number, like a tag on an item." | 0:30 |
+| 2 | Student | Click **Report an item**. Lost. "black umbrella with a wooden handle", Umbrellas, library, today. **File report**. | "I lost an umbrella. I say what it is, where and when." Point at the card: "After filing, the site tells me what happens next. No guessing." | 0:45 |
+| 3 | Student | Click **Smart Search**. "I lost something". Type: `silver calculator, lost after my exam in room 304`. **Find matches**. | "Now the calculator. I describe it in my own words. The AI looks for found items that mean the same thing, even with different words. The closest ones come first, with a percentage." | 0:45 |
+| 4 | Student | Open **My reports** → "Casio scientific calculator". Scroll to **Possible matches**. | "I had already reported my calculator. In the background, Smart Match found these. It gives a confidence and a reason in plain words." Point at the reason. "It only suggests. It never decides who owns anything." | 0:45 |
+| 5 | Student | Click the silver calculator match. Point at the rail: **Reported → At the desk → Claimed → Returned**. | "This rail shows where the item is. Right now it's only reported. Staff haven't checked it in yet." | 0:20 |
+| 6 | Student | **Claim this item**. Type: `It's a silver Casio fx-991. My name is written in black marker on the back.` **Submit claim**. | "To claim it, I say something only the owner would know. Only staff see this. Other students don't." | 0:40 |
+| 7 | Staff | Open the same item. Press **Item is at the desk: verify**. | "Now I'm staff. The finder brought it to the custody desk, so I check it in." Point: "The rail moves to At the desk." | 0:30 |
+| 8 | Staff | **Claims queue** → **Review**. Point at the report on one side, the explanation on the other. Note: `Bring your school ID.` **Approve**. | "Staff see the claim next to the report. The name in marker matches, so I approve. Approving marks the item claimed and turns down any other claims, all at once." | 0:45 |
+| 9 | Student | **My claims**. Point at **Approved** and **Where to go**. | "Back as the student. My claim is approved, and it tells me where to pick it up: ACB 1.5, weekdays, 8 to 4:30." | 0:20 |
+| 10 | Staff | Back on the item: **Mark as returned**. | "The owner picked it up. Returned. The rail is complete." | 0:15 |
+| 11 | Admin | **Activity log**. Then **Smart Match**. | "The admin sees every step we just did, with who did it and when. Nothing is ever deleted. And this page shows how many AI calls we used today against our daily limit." | 0:45 |
+
+Optional, only if you are ahead of time:
+
+- Before step 7, as staff, press **Approve** first. It is refused: "Verify the item is at the custody desk before approving." **Say:** "The rules are on the server. Staff can't approve an item nobody has seen."
+- On the board, search a word that matches nothing. **Say:** "No dead end. It offers Smart Search or to file a report, already filled in."
+
+**If the AI is slow or down on the day:** Smart Search shows keyword matches with a note ("The AI is not available right now..."). **Say:** "That's the fallback working. The AI is extra. Reporting, searching and claiming never depend on it." Then continue.
+
+**If the site breaks:** say "Let me show you the recorded screens" and use the screenshots. Don't debug live.
+
+## Part 4 — The AI, honestly (1:15)
+
+**Say:**
+
+- "Smart Match works in two steps. First it turns each description into numbers and finds the 10 closest reports. Then a language model ranks those 10 and explains why."
+- "We tested it on 120 sample reports: 30 matching lost-and-found pairs, plus 60 look-alikes meant to trick it."
+- "The right item was in the top 10 every time: 100%. In the top 3, 78%. Our target was 90%, so we missed that one. Every match the AI kept was correct: 47 out of 47."
+- "Safety. Our adviser said no AI model runs on our server, so we call Gemini remotely. Only item details are sent. Never a name, email or student ID."
+- "Free tiers have limits, so every call goes through one gatekeeper: one call every 6 seconds, a daily cap, and a pause when Google says slow down."
+- "If the AI fails, the site still works. It falls back to normal search."
+
+## Part 5 — Close (0:45)
+
+**Say:**
+
+- "Honest limits: the top-3 score is below target, and our test set is still sample data. Next, we'd collect real wording from students and improve the ranking."
+- "To sum up:" then say **the one sentence**.
+- "Questions?"
+
+## Cue card: plain words
 
 | Term | Say it as |
 | :-- | :-- |
-| Servlet | Code that receives a request and decides what happens |
-| JSP | The page template the user sees |
-| Filter | A gatekeeper every request passes through first |
-| DAO | The one piece of code allowed to read and write data |
-| Session | The server's short-term memory of one browser, expires after 30 minutes idle |
-| Cookie | A small note the browser keeps and sends back each time |
-| Tomcat | The program that runs the website on a computer |
-| WAR file | The packaged website, one file, ready to drop onto Tomcat |
-| PBKDF2 | A deliberately slow way of scrambling passwords |
-| Validation | Checking the form before accepting it |
-| Redirect after submit | After a form is saved, the server sends you to a fresh page so refresh cannot repeat the action |
+| Servlet | Code that gets the request and decides what happens |
+| JSP | The page template you see |
+| Filter | The guard every request passes first |
+| Service | Where the rules live |
+| DAO | The only code that reads and writes the database |
+| Embedding | Turning a description into numbers, so similar meanings sit close together |
+| Ranking model | The AI that orders the shortlist and gives a reason |
+| Governor | Our limit on how often we call the AI |
+| Soft delete | "Removed" items are hidden, not erased, so the record stays |
+| Custody desk | Where found items are kept until the owner claims them |
 
 ## Likely questions and safe answers
 
-**Why does a different browser not see my report?** Because storage is per browser session, as the assignment allows and the instructor asked. Milestone 2 moves reports into MySQL so everyone sees the same board.
+**Does the AI decide who gets the item?** No. It only suggests. Staff see the item and the claim, and they decide.
 
-**Is the password in the cookie safe?** The cookie holds only the scrambled password, not the real one, and it is marked HttpOnly, so page scripts cannot read it. It lacks the Secure setting because we run on plain localhost. It goes away with the database.
+**What do you send to Google?** Only item details: name, category, description, place, date. No name, email or ID. That is enforced in the code, not just promised.
 
-**Can a student make themselves an admin?** No. Every self-registered account is a Student, and the cookie has no role field at all, so there is nothing to tamper with.
+**What if Gemini is down or you hit the limit?** The site keeps working. Smart Search uses keyword search, Smart Match falls back to text similarity or waits, and staff can press "Find matches again" later.
 
-**What stops someone opening the board without logging in?** The gatekeeper filter. Logged out, any address under `/app/` redirects to login. The page files themselves are also unreachable by direct address.
+**Why not run the AI on your own server?** Our adviser ruled it out: the server can't run AI models. So we call a remote API and control how often.
 
-**Why Ant and not Maven?** The course uses NetBeans' Ant web project; we switched on 2026-10-11 to match it.
+**How do you stay inside the free limit?** One call every 6 seconds, a daily cap, a pause after "too many requests", and no call when a report hasn't changed.
 
-**Is any AI used now?** No. AI Smart Match is planned for the final submission and is proven separately in a proof of concept.
+**Why is top-3 only 78%?** 47 of 60 were in the top 3, and all 60 in the top 10, so the right item is always on the list, just not always near the top. Real student wording and a better ranking prompt are the next step.
 
-**What did you not finish?** Edit or delete a report, My Reports, claims, staff and admin screens. All are deliberately Milestone 2.
+**Can a student make themselves admin?** No. Sign-ups are always students, and the role is checked against the database on every click.
 
-If you do not know the answer: "Good question, we will check and follow up." Never guess about security.
+**What if two staff approve claims on the same item at once?** The database locks the item first, so the second one waits and then sees it's already claimed.
+
+**Can students see other people's claims or matches?** No. Claims are visible to the claimant and staff. Matches only to the report's owner, staff and admin.
+
+**Is anything deleted?** No. Accounts are suspended, reports are removed with a reason, and everything is in the activity log.
+
+If you don't know: "Good question, I'll check and follow up." Never guess about security or numbers.
 
 ## If you are running late
 
-Cut in this order: the optional demo moments, step 6's filter switch, the third decision in segment 4, the glossary mention in segment 2 ("MVC"). Never cut the demo's register → report → search path or the limits sentence.
+Cut in this order: the optional demo moments, step 2 (filing the umbrella), step 10 (mark returned), the Smart Match status page in step 11. Never cut steps 3 to 9: search, matches, claim, verify, approve, pick-up.
 
 ## Rehearsal checklist
 
-- [ ] Time a full run-through with a stopwatch; target 9:30 so there is slack.
-- [ ] Each presenter says their segment once without reading it.
-- [ ] Demo run twice on the actual presentation laptop, with the server freshly started.
-- [ ] Screenshots of the demo saved in the deck as backup.
-- [ ] Everyone can say the one-sentence summary.
-- [ ] Decide who answers which question type (A: product and plans, B: technical, C: demo behaviour).
+- [ ] Full run with a stopwatch. Target 9:30.
+- [ ] Demo run twice on the presentation laptop, then reload the database so the calculator is OPEN again.
+- [ ] Warm-up done (step 3 of "Before you start") and Tomcat not restarted after.
+- [ ] Three windows logged in as student, staff and admin.
+- [ ] Screenshots of every demo step in the deck.
+- [ ] You can say the one sentence without looking.

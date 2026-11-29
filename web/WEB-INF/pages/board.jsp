@@ -61,16 +61,33 @@
 <c:choose>
     <c:when test="${empty pg.items}">
         <p class="text-muted">No reports match your search.</p>
+        <%-- Never a dead end: carry the words into a report or a Smart Search. Someone browsing lost reports has found something. --%>
+        <c:if test="${not empty q and role != 'ADMIN'}">
+            <c:set var="mine" value="${type == 'LOST' ? 'FOUND' : 'LOST'}"/>
+            <c:url var="fileUrl" value="/app/reports/new"><c:param name="type" value="${mine}"/><c:param name="description" value="${q}"/></c:url>
+            <c:url var="askUrl" value="/app/search"><c:param name="type" value="${mine}"/><c:param name="text" value="${q}"/></c:url>
+            <div class="card card-body next-card">
+                <p class="fw-semibold mb-1">Nobody has reported &ldquo;<c:out value="${q}"/>&rdquo; yet.</p>
+                <p class="text-muted small mb-3">Smart Search also matches by meaning, not just the words. If nothing turns up, file a report and Smart Match keeps looking for you.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-primary" href="<c:out value='${askUrl}'/>">Ask Smart Search <span class="badge ai-badge">AI</span></a>
+                    <a class="btn btn-outline-secondary" href="<c:out value='${fileUrl}'/>">File a ${mine == 'LOST' ? 'lost' : 'found'} report</a>
+                </div>
+            </div>
+        </c:if>
     </c:when>
     <c:otherwise>
         <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
             <c:forEach var="r" items="${pg.items}">
                 <div class="col">
-                    <div class="card h-100">
+                    <div class="card h-100 tag" data-type="${r.type}" data-cat="<c:out value='${r.category}'/>">
                         <div class="card-body">
-                            <span class="badge ${r.type == 'LOST' ? 'bg-danger' : 'bg-success'} mb-2"><c:out value="${r.type}"/></span>
+                            <div class="tag-head">
+                                <span class="tag-mark" aria-hidden="true"></span>
+                                <span class="tag-ref"><strong><c:out value="${r.type}"/></strong> &middot; No.&nbsp;${r.ref}</span>
+                                <c:if test="${r.status != 'OPEN'}"><span class="badge stamp ms-auto" data-status="${r.status}"><c:out value="${r.status}"/></span></c:if>
+                            </div>
                             <span class="badge bg-secondary mb-2"><c:out value="${r.category}"/></span>
-                            <c:if test="${r.status != 'OPEN'}"><span class="badge bg-info text-dark mb-2"><c:out value="${r.status}"/></span></c:if>
                             <h2 class="h5 card-title">
                                 <a href="${ctx}/app/items/view?id=${r.id}" class="stretched-link text-decoration-none">
                                     <c:out value="${r.itemName}"/>

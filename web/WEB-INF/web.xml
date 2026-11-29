@@ -3,6 +3,11 @@
    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
    xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee http://xmlns.jcp.org/xml/ns/javaee/web-app_4_0.xsd"
    version="4.0">
+    <!-- Where students drop off and collect found items. Shown on FOUND item pages and approved claims; empty hides it. -->
+    <context-param>
+        <param-name>reclaim.desk</param-name>
+        <param-value>Custody desk, ACB 1.5 · Monday to Friday, 8:00 am to 4:30 pm</param-value>
+    </context-param>
     <session-config>
         <session-timeout>
             30

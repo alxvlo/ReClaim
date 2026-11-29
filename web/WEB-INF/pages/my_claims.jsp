@@ -22,7 +22,11 @@
                         <td><a href="${ctx}/app/items/view?id=${cl.itemId}"><c:out value="${cl.itemName}"/></a></td>
                         <td><span class="badge bg-secondary"><c:out value="${cl.status}"/></span></td>
                         <td><c:out value="${cl.createdDisplay}"/></td>
-                        <td><c:out value="${cl.decisionNote}"/></td>
+                        <td><c:out value="${cl.decisionNote}"/>
+                            <c:if test="${cl.status == 'APPROVED' and cl.itemStatus == 'CLAIMED' and not empty initParam['reclaim.desk']}">
+                                <div class="small mt-1"><strong>Where to go:</strong> <c:out value="${initParam['reclaim.desk']}"/></div>
+                            </c:if>
+                        </td>
                         <td class="text-end">
                             <c:if test="${cl.pending}">
                                 <a class="btn btn-sm btn-outline-secondary" href="${ctx}/app/claims/edit?id=${cl.id}">Edit</a>

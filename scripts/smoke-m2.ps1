@@ -92,6 +92,25 @@ function ItemId($r) { if ($r.Location -match "id=(\d+)") { [int]$Matches[1] } el
 
 function HitList($hits) { ($hits | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ", " }
 
+# U1: the toggler's target is a collapse element, and the Smart Search link and "Signed in as" come after it inside the navbar.
+function NavCollapses([string]$body) {
+    if ($body -notmatch '(?s)<nav\b.*?</nav>') { return $false }
+    $nav = $Matches[0]
+    if ($nav -notmatch 'class="navbar-toggler[^"]*"[^>]*data-bs-target="#([\w-]+)"') { return $false }
+    $tid = $Matches[1]
+    $m = [regex]::Match($nav, "<\w+[^>]*\bid=""$tid""[^>]*>")
+    if (-not $m.Success -or $m.Value -notmatch 'class="[^"]*\bcollapse navbar-collapse\b') { return $false }
+    $at = $m.Index
+    ($nav.IndexOf("/app/search") -gt $at) -and ($nav.IndexOf("Signed in as") -gt $at)
+}
+# U2/U3: the label of the one step marked aria-current="step", and whether a text sits inside the rail.
+function RailStep([string]$body) {
+    $n = ([regex]::Matches($body, 'aria-current="step"')).Count
+    if ($n -ne 1) { return "<$n current steps>" }
+    if ($body -match 'aria-current="step"[^>]*>\s*<span[^>]*>\s*([^<]+?)\s*<') { $Matches[1] } else { "<no label>" }
+}
+function InRail([string]$body, [string]$text) { ($body -match '(?s)<ol class="custody-rail.*?</ol>') -and $Matches[0].Contains($text) }
+
 # ---- Source-tree checks (no server needed) ------------------------------------------------------
 $jsps = @(Get-ChildItem (Join-Path $root "web") -Recurse -Filter *.jsp)
 $java = @(Get-ChildItem (Join-Path $root "src\java") -Recurse -Filter *.java)
@@ -194,6 +213,7 @@ Check "M1-4 board reachable after register" ($r.Code -eq 200) "got $($r.Code)"
 Check "M1-20 page after registering shows full name and Student badge" `
     ($r.Body -match 'Smoke Tester' -and $r.Body -match 'class="badge[^"]*"[^>]*>\s*Student\s*<') "no Student badge"
 Check "M1-24 board shows Signed in as, name and role" ($r.Body -match $signedIn) "pattern not found"
+Check "U1 navbar links fold behind a toggler (collapse element holds Smart Search and Signed in as)" (NavCollapses $r.Body) ""
 
 # M1-6, M1-25, M1-9, M1-10, M1-21. File a report (PRG), then view it
 $r = Req $a POST "/app/reports/new" @{ type = "LOST"; itemName = "Casio scientific calculator"; category = "Electronics"
@@ -204,6 +224,10 @@ $first = Req $a GET "/app/items/view?id=$id"
 $item = Req $a GET "/app/items/view?id=$id"
 $pages["item"] = $item.Body
 Check "M1-25 report-filed message shows once" ($first.Body -match "Report filed" -and $item.Body -notmatch "Report filed") ""
+Check "U5 What happens next card on the first load after filing only" ($first.Body -match "What happens next" -and $item.Body -notmatch "What happens next") ""
+Check "U6 no Where to go and no desk on a LOST item page" ($item.Body -notmatch "Where to go" -and $item.Body -notmatch "ACB 1\.5") ""
+Check "U2 no custody rail on a LOST item" ($item.Body -notmatch "custody-rail") ""
+Check "U1 item page navbar folds behind a toggler" (NavCollapses $item.Body) ""
 Check "M1-9 item view shows details" ($item.Code -eq 200 -and $item.Body -match "Room 304") "got $($item.Code)"
 Check "M1-10 user text is escaped" ($item.Body -match "&lt;script&gt;alert\(1\)" -and $item.Body -notmatch "<script>alert\(1\)") ""
 $by = if ($item.Body -match '(?s)Reported by</dt>\s*<dd[^>]*>(.*?)</dd>') { $Matches[1].Trim() } else { "<no Reported-by field>" }
@@ -215,8 +239,20 @@ Check "M1-9 unknown item is 404" ($r.Code -eq 404) "got $($r.Code)"
 # M1-6, 7, 8. Search and validation
 $r = Req $a GET "/app/board?q=casio"
 Check "M1-6 board search finds report" ($r.Body -match "Casio scientific calculator") "not found"
+$ref = $id.ToString("0000")
+Check "U7 board card shows the reference No. $ref" ($r.Body -match "No\.(?:&nbsp;|\s)+$ref(?!\d)") ""
 $r = Req $a GET "/app/board?q=zzzz-nothing"
 Check "M1-7 non-matching search excludes it" ($r.Body -notmatch "Casio scientific calculator" -and $r.Body -match "No reports match") ""
+# U4: an empty search offers to file it (words carried over) and to ask Smart Search.
+function Href([string]$body, [string]$path) { if ($body -match "href=""([^""]*$([regex]::Escape($path))\?[^""]*)""") { $Matches[1] -replace '&amp;', '&' } else { "" } }
+$nq = "zzqnothing$stamp"
+$r = Req $a GET "/app/board?q=$nq"
+$fileHref = Href $r.Body "/app/reports/new"; $askHref = Href $r.Body "/app/search"
+Check "U4 empty board still says No reports match" ($r.Body -match "No reports match") ""
+Check "U4 empty board links to a LOST report with the words" ($fileHref -match "[?&]type=LOST(&|$)" -and $fileHref -match "[?&]description=$nq(&|$)") "href='$fileHref'"
+Check "U4 empty board links to Smart Search with the words" ($askHref -match "[?&]text=$nq(&|$)") "href='$askHref'"
+$fileHref = Href (Req $a GET "/app/board?q=$nq&type=LOST").Body "/app/reports/new"
+Check "U4 on a lost-only board the link files a FOUND report" ($fileHref -match "[?&]type=FOUND(&|$)" -and $fileHref -match "[?&]description=$nq(&|$)") "href='$fileHref'"
 $token = "nosave$stamp"
 $r = Req $a POST "/app/reports/new" @{ type = "FOUND"; itemName = ""; category = "Keys"; description = $token; location = ""; dateLostFound = $today }
 Check "M1-8 missing item name shows error" ($r.Code -eq 200 -and $r.Body -match "Item name is required") "got $($r.Code)"
@@ -340,6 +376,8 @@ $csrfName = "csrf$stamp"
 $r = Raw $b.Jar POST "/app/reports/new" @{ _csrf = "bad"; type = "LOST"; itemName = $csrfName; category = "Bags"; description = "x"; dateLostFound = $today }
 Check "M2-9 POST with a bad CSRF token is 403" ($r.Code -eq 403) "got $($r.Code)"
 Check "M2-9 and saves nothing" ((Req $b.Jar GET "/app/board?q=$csrfName").Body -match "No reports match") ""
+$r = Req $dj GET "/app/board?q=$nq"
+Check "U4 an admin's empty board offers neither link" ($r.Body -match "No reports match" -and $r.Body -notmatch "/app/reports/new" -and $r.Body -notmatch "/app/search\?") ""
 
 # M2-12, M2-14, M2-13. Term, search, pagination, My Reports
 $r = FileReport $b.Jar "Term$stamp" $today "LOST" "term probe" "2025-2026 Term 2"
@@ -396,8 +434,20 @@ Check "M2-11 staff still see the removed report" ((Req $sj GET "/staff/reports?q
 $fa = Student "fa" "Finder" "Alpha"
 $r = FileReport $fa.Jar "Wallet$stamp" $today "FOUND" "brown leather wallet found near the gym"
 $wid = ItemId $r
+$wf1 = Req $fa.Jar GET "/app/items/view?id=$wid"; $wf2 = Req $fa.Jar GET "/app/items/view?id=$wid"
+$desk1 = ([regex]::Matches($wf1.Body, "ACB 1\.5")).Count; $desk2 = ([regex]::Matches($wf2.Body, "ACB 1\.5")).Count
+Check "U5 a FOUND report's What happens next card also names the desk" ($wf1.Body -match "What happens next" -and $desk1 -ge 2 -and $desk2 -eq 1) "desk mentions: first=$desk1 second=$desk2"
+Check "U6 a FOUND item page shows Where to go with the desk and hours" ($wf2.Body -match "Where to go" -and $wf2.Body -match "ACB 1\.5" -and $wf2.Body -match "4:30") ""
+Check "U2 a new FOUND item's rail is on Reported" ((RailStep $wf2.Body) -eq "Reported") "current: $(RailStep $wf2.Body)"
 $r = FileReport $fa.Jar "Lost cap $stamp" $today "LOST" "navy cap"
 $lostId = ItemId $r
+$r = FileReport $fa.Jar "Gone$stamp" $today "FOUND" "found, then removed"
+$gid = ItemId $r
+Req $fa.Jar POST "/app/reports/delete" @{ id = $gid; reason = "posted by mistake" } | Out-Null
+$r = Req $sj GET "/app/items/view?id=$gid"
+Check "U2 no custody rail on a REMOVED FOUND item" ($r.Body -match "Removed from the board" -and $r.Body -notmatch "custody-rail") ""
+$r = Req $c.Jar GET "/app/items/view?id=$wid"
+Check "U3 a student's Claim button sits on the rail" ((InRail $r.Body "Claim this item") -and (RailStep $r.Body) -eq "Reported") "current: $(RailStep $r.Body)"
 $r = Req $fa.Jar POST "/app/claims/new" @{ itemId = $wid; explanation = "this is my own report and I claim it" }
 Check "M2-15 cannot claim your own report" ($r.Code -eq 200 -and $r.Body -match "your own") "got $($r.Code)"
 $r = Req $c.Jar POST "/app/claims/new" @{ itemId = $lostId; explanation = "this cap is mine, it has my initials" }
@@ -442,11 +492,15 @@ $r = Req $sj POST "/staff/claims/decide" @{ id = $cC; decision = "approve"; note
 Check "M2-19 approving an unverified item is refused" ($r.Code -eq 302) "got $($r.Code)"
 Check "M2-19 and says to verify first" ((Req $sj GET "/staff/claims/review?id=$cC").Body -match "Verify the item") ""
 Check "M2-19 and the item is still OPEN" ((Req $sj GET "/app/items/view?id=$wid").Body -match 'badge[^>]*>\s*OPEN') ""
+$r = Req $sj GET "/app/items/view?id=$wid"
+Check "U3 the staff verify button sits on the rail" ((InRail $r.Body "Item is at the desk: verify") -and (RailStep $r.Body) -eq "Reported") "current: $(RailStep $r.Body)"
 $r = Req $sj POST "/staff/reports/verify" @{ id = $wid; action = "verify" }
 Check "M2-18 staff can verify" ($r.Code -eq 302 -and (Req $sj GET "/app/items/view?id=$wid").Body -match "Verified") "got $($r.Code)"
 $r = Req $sj POST "/staff/reports/verify" @{ id = $wid; action = "unverify" }
 Check "M2-18 staff can unverify" ($r.Code -eq 302 -and (Req $sj GET "/app/items/view?id=$wid").Body -notmatch "Verified at") "got $($r.Code)"
 Req $sj POST "/staff/reports/verify" @{ id = $wid; action = "verify" } | Out-Null
+$r = Req $sj GET "/app/items/view?id=$wid"
+Check "U2 a verified OPEN item's rail is on At the desk" ((RailStep $r.Body) -eq "At the desk") "current: $(RailStep $r.Body)"
 
 # M2-20. Two staff approve different claims on the same item at the same moment
 $sj2 = Jar "staff2"; Login $sj2 "staff@reclaim.test" | Out-Null
@@ -461,10 +515,20 @@ $statuses = @($cC, $cD | ForEach-Object { $x = (Req $sj GET "/staff/claims/revie
 Check "M2-20 exactly one claim ends APPROVED and the other REJECTED" `
     (@($statuses | Where-Object { $_ -eq "APPROVED" }).Count -eq 1 -and @($statuses | Where-Object { $_ -eq "REJECTED" }).Count -eq 1) "statuses: $($statuses -join ',')"
 Check "M2-19 the item is now CLAIMED" ((Req $sj GET "/app/items/view?id=$wid").Body -match 'badge[^>]*>\s*CLAIMED') ""
+$r = Req $sj GET "/app/items/view?id=$wid"
+Check "U2 a CLAIMED item's rail is on Claimed" ((RailStep $r.Body) -eq "Claimed") "current: $(RailStep $r.Body)"
+# U6: c filed the lower claim id ($cC), d the other; only the APPROVED one gets the Where to go line on My claims.
+$okC = (Req $c.Jar GET "/app/claims/mine").Body; $okD = (Req $d.Jar GET "/app/claims/mine").Body
+$won = if ($statuses[0] -eq "APPROVED") { $okC } else { $okD }; $lost = if ($statuses[0] -eq "APPROVED") { $okD } else { $okC }
+Check "U6 My claims shows Where to go beside the APPROVED claim only" ($won -match "ACB 1\.5" -and $lost -notmatch "ACB 1\.5") ""
 
 # M2-21. RETURNED
 $r = Req $sj POST "/staff/reports/status" @{ id = $wid; status = "RETURNED" }
 Check "M2-21 staff mark a CLAIMED item RETURNED" ($r.Code -eq 302 -and (Req $sj GET "/app/items/view?id=$wid").Body -match 'badge[^>]*>\s*RETURNED') "got $($r.Code)"
+$r = Req $sj GET "/app/items/view?id=$wid"
+Check "U2 a RETURNED item's rail is on Returned" ((RailStep $r.Body) -eq "Returned") "current: $(RailStep $r.Body)"
+$okW = (Req $(if ($statuses[0] -eq "APPROVED") { $c.Jar } else { $d.Jar }) GET "/app/claims/mine").Body
+Check "U6 no Where to go once the claimed item is returned" ($okW -notmatch "ACB 1\.5") ""
 $e = Student "e"
 $r = Req $e.Jar POST "/app/claims/new" @{ itemId = $wid; explanation = "I would like to claim this wallet again" }
 Check "M2-21 a RETURNED item cannot be claimed" ($r.Code -eq 200 -and $r.Body -match "no longer open") "got $($r.Code)"

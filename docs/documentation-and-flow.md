@@ -1,111 +1,178 @@
-# ReClaim — Project Documentation & Flow (Milestone 1)
+# ReClaim — Project Documentation & Flow
 
-> **Milestone 1 snapshot.** Storage, accounts and URLs changed in Milestone 2 (MySQL, roles, claims, staff and admin pages). See `docs/milestone-2.md` and `CLAUDE.md` for the current structure; this file is kept as the M1 description.
+> **Current state, 2026-11-10:** Milestone 2 (MySQL, roles, claims, staff and admin pages), the Final (Smart Match, Smart Search and the evaluation run) and the UI pass (criteria U1 to U7). Acceptance criteria: `docs/superpowers/specs/2026-11-08-m2-final-design.md`. Setup: `docs/milestone-2.md` (local), `docs/final.md` (Smart Match), `docs/demo-setup.md` (server and live demo). The Milestone 1 version of this file is in git history.
 
-This document gives an overview of the website's structure, including a general description of each JSP, Servlet, Filter, Model, DAO and utility file, the test account, and the page-by-page flow of the site. For the acceptance criteria and the list of deferred features see `docs/milestone-1.md`.
+This document gives an overview of the website's structure, including a general description of each JSP, Servlet, Filter, Service, Model, DAO and utility file, the test accounts, and the page-by-page flow of the site.
 
 ## 1. Project Overview
 
-ReClaim is a campus lost & found web application for IT1311L (UA&P). Students report items they lost or found, then search a shared board. Milestone 1 covers the core flow only: register, log in, file a report, search the board, view an item.
+ReClaim is a campus lost & found web application for IT1311L (UA&P). Students report items they lost or found and search a shared board; they claim a found item by describing something only the owner would know. Staff check that a found item is physically at the custody desk, review claims next to the report, approve or reject them, and mark items returned. Administrators manage accounts and read every report, claim and the activity log, but never decide claims. Core flow: **report → search → claim → verify → resolve**, and every state change is logged.
 
-The application is built with JSP, Servlets and Ant as the build system. It runs on Apache Tomcat 9 (Servlet 4.0, `javax.servlet`) and uses a standard MVC pattern. JSP pages are the view layer, Servlets are the controllers, and plain Java classes (models, DAOs, utilities) hold the backend logic and the data. JSPs use JSTL 1.2 and EL only, with no scriptlets. Styling is Bootstrap 5 (CDN) plus a navy and gold theme in `css/reclaim.css`.
+The emerging-technology feature is **AI Smart Match**: when a report is filed or edited, a background worker compares it with open reports of the other kind (embeddings and cosine similarity, then a ranking model) and shows likely matches on the item page. **Smart Search** lets anyone describe an item in their own words and get the closest open reports. Both call a remote API (Gemini, OpenAI-compatible REST) through one rate governor; no AI model runs on our server, and no name, email or user id is ever sent.
 
-Data is kept in sessions and cookies, with no database yet, as the assignment allows (see section 9). Milestone 2 replaces the DAO internals with MySQL; the servlets and JSPs are meant to stay unchanged.
+The application is built with JSP, Servlets and Ant (NetBeans Web Application). It runs on Apache Tomcat 9 (Servlet 4.0, `javax.servlet`) with MySQL 8 and follows MVC with a service layer: JSPs are the view, servlets are the controllers, services hold the business rules, and DAOs hold the SQL. JSPs use JSTL 1.2 and EL only, with no scriptlets. Styling is Bootstrap 5 (CDN) plus a navy and gold theme in `css/reclaim.css`.
 
-## 2. Test Account
+## 2. Test Accounts
 
-A demo account is built into the app, so the site can be tried without registering. It is shown together with four sample reports (a blue tumbler, keys on a red lanyard, a student ID, a black folding umbrella).
+Loaded by `db/seed.sql`, all with the password `password123`:
 
-| Email | Password | Role |
+| Email | Role | Can do |
 | :---- | :---- | :---- |
-| `student@reclaim.test` | `password123` | Student |
+| `student@reclaim.test` | Student | File, edit and remove own reports; search; claim found items; Smart Search |
+| `staff@reclaim.test` | Staff | Everything a student can except claim; verify items at the desk; claims queue; approve or reject; mark returned; clear flags; re-run Smart Match |
+| `admin@reclaim.test` | Admin | Accounts (create, edit, suspend); read-only reports, claims and activity log; Smart Match status and evaluation run. Cannot file reports or decide claims |
 
-Anyone can also create their own account at `/register` with any well-formed email, a first and last name, and a password of at least 8 characters. Every self-registered account is a Student. Staff and Admin roles do not exist until Milestone 2.
+Anyone can register at `/register` with a well-formed email, a first and last name, and a password of at least 8 characters; every self-registered account is a Student. Staff and Admin accounts are created by an admin. Optional demo data: `db/seed-demo.sql` adds the 120 Smart Match sample reports.
 
 Application URL once deployed: `http://localhost:8080/ReClaim/`
 
 ## 3. JSP Pages
 
-All views except `index.jsp` sit under `WEB-INF/pages/`, so a browser cannot request them directly; they are reachable only through a servlet forward.
+All views except `index.jsp` sit under `WEB-INF/pages/`, so a browser cannot request them directly; they are reachable only through a servlet forward. User-entered text and AI text always go through `<c:out>`.
 
 | File | Description |
 | :---- | :---- |
-| `index.jsp` | Entry point of the site. Redirects to the board (`/app/board`), which sends logged-out visitors on to the login page. |
-| `login.jsp` | Login page: email and password form, shows "Invalid email or password." on failure. |
-| `register.jsp` | Account creation form: email, first name, last name, password, confirm password. Re-displays what was typed together with the validation errors. |
-| `board.jsp` | The lost & found board. Search box (name, description, location), a Lost/Found filter, and a card for each matching report. |
-| `report_form.jsp` | Form for filing a lost or found report: type, item name, category, description, optional location, date. |
-| `item.jsp` | Detail page for one report: type/category/status badges, description, date, location and "Reported by". |
-| `includes/header.jsp` | Under `WEB-INF`. Shared head and navigation bar (shows "Signed in as *name* *role*" and a Log out button, or Log in / Register links), the one-time toast message, and the error list. |
-| `includes/footer.jsp` | Under `WEB-INF`. Shared footer and the Bootstrap script that shows the toast. |
+| `index.jsp` | Entry point. Redirects to the board (`/app/board`), which sends logged-out visitors on to the login page. |
+| `login.jsp` | Email and password form. Shows "Invalid email or password." on failure, or a suspension message once the password was right. |
+| `register.jsp` | Account creation form: email, first name, last name, password, confirm password. Re-displays what was typed together with the errors. |
+| `board.jsp` | The lost & found board. A "describe it" box that opens Smart Search, keyword search, filters (lost/found, category, academic term, status) and 10 cards per page. Each card is drawn as an accession tag: LOST or FOUND in words, "No. 0123", a two-letter category mark and a dashed red (lost) or solid navy (found) edge. An empty search offers "Ask Smart Search" and a pre-filled report instead of a dead end. |
+| `search.jsp` | Smart Search: "I lost / I found something", what it looks like, where, when. Lists the 10 closest open reports of the other kind with a % match, or keyword matches under a note when the AI is unavailable. Offers "File it as a report" with the form pre-filled (not to admins). |
+| `report_form.jsp` | File or edit a report: lost or found, item name, category, description, optional location, date, academic term (filled in from the date when left blank). |
+| `item.jsp` | One report: badges, description, date, location, term, "Reported by" (short name for students, full name for staff and admin). Shows the removal reason or flag when there is one, a "What happens next" card on the first view after filing, the custody rail for found items, the Smart Match panel, and the remove and report-abuse forms. |
+| `match_panel.jsp` | "Possible matches": each suggestion with its type, category, AI confidence (or text similarity when the ranking call failed) and the AI's reason. Shown only to the report's owner, staff and admin. Also served alone at `/app/matches`. |
+| `my_reports.jsp` | The signed-in user's own reports, paged and sortable. |
+| `claim_form.jsp` | Submit or edit a claim: "How do you know this is yours?" (at least 20 characters, private to the claimant and staff). |
+| `my_claims.jsp` | The student's claims with status and staff note; edit or cancel while pending. An approved claim shows "Where to go" (the custody desk) until the item is returned. |
+| `staff_reports.jsp` | All reports for staff (and read-only for admin at `/admin/reports`), including removed ones; filter by text, type, status and flagged only. |
+| `claims_queue.jsp` | Staff claims queue, pending by default, filterable by status. |
+| `claim_review.jsp` | The claim next to the report it is for, with Approve and Reject and a note to the claimant. |
+| `admin_accounts.jsp` | Accounts list with filters; Suspend or Reactivate per account. |
+| `account_form.jsp` | Create or edit an account: email, names, role, temporary password. |
+| `admin_claims.jsp` | Every claim, read-only ("Administrators can see every claim but cannot approve or reject one."). |
+| `admin_logs.jsp` | Activity log, filterable by text, action and entity type. |
+| `admin_smartmatch.jsp` | Smart Match status (on or off, models, calls today against the daily cap, cool-down, queue high-water mark, finished, failed and dropped jobs; never the key) and the evaluation run with Start and Stop and its results table. Refreshes every 5 seconds while a run is going. |
+| `error.jsp` | One friendly page for 403, 404, 500 and 503 (database unreachable). |
+| `includes/header.jsp` | Shared head and navigation bar. Links depend on the role; the current tab is marked; below the `lg` width the links fold behind a menu button. Shows "Signed in as *name* *role*", Log out, the one-time toast and the error list. |
+| `includes/footer.jsp` | Closes the page and loads the Bootstrap script that shows the toast. |
+| `includes/pager.jsp` | The pager under every table and the board. |
+| `includes/custody_rail.jsp` | For a found item: four steps (Reported, At the desk, Claimed, Returned) with the current one marked, each action on the step it completes (staff verify, student "Claim this item", staff "Mark as returned"), and "Where to go" until the item is returned. |
 
 ## 4. Servlets
 
+All servlets use `@WebServlet`. Several URLs share one servlet and switch on the servlet path.
+
 | File | URL | Description |
 | :---- | :---- | :---- |
-| `LoginServlet.java` | `/login` | GET shows the login form (or redirects an already logged-in user to the board). POST checks the email and password and starts the logged-in session. An unknown email and a wrong password get the same message, so the page does not reveal which accounts exist. |
-| `RegisterServlet.java` | `/register` | GET shows the form. POST validates it, rejects an email that is already registered, creates the Student account, writes the account cookie, and logs the new user in. |
-| `LogoutServlet.java` | `/logout` | POST only. Removes the logged-in user from the session and redirects to the login page with a "logged out" message. |
-| `BoardServlet.java` | `/app/board` | Reads the search text and the type filter, asks the DAO for the matching reports, and forwards to `board.jsp`. |
-| `ReportFormServlet.java` | `/app/reports/new` | GET shows the report form. POST validates the report, refuses a duplicate the same user already filed, saves it, and redirects to the new item page with a "Report filed" message. |
-| `ItemViewServlet.java` | `/app/items/view?id=` | Looks up one report by id and forwards to `item.jsp`. A missing or non-numeric id returns 404. |
+| `LoginServlet.java` | `/login` | GET shows the form (or sends a signed-in user to the board). POST checks the credentials, changes the session id (against session fixation) and stores the `SessionUser`. Unknown email and wrong password get the same message. |
+| `RegisterServlet.java` | `/register` | GET shows the form. POST validates it, refuses a taken email, creates a Student account, logs the user in and opens the board with a welcome message. |
+| `LogoutServlet.java` | `/logout` | POST only. Ends the session and returns to the login page. |
+| `BoardServlet.java` | `/app/board` | Reads the search text and filters, asks for one page of reports (never REMOVED ones) and forwards to `board.jsp`. |
+| `SearchServlet.java` | `/app/search` | Smart Search. One embedding call per new description (repeats are cached); falls back to keyword matches when the AI is off, failing, refused or saving its daily budget. |
+| `ItemViewServlet.java` | `/app/items/view?id=` | Loads one report (404 if missing, or removed and the viewer is a student) and decides which buttons apply: edit, remove, flag, verify, claim, return, find matches again. The services check the same rules again on POST. |
+| `ReportFormServlet.java` | `/app/reports/new`, `/app/reports/edit?id=` | File a report, or edit your own while it is OPEN. Admins get 403. `new` accepts `type`, `description`, `location` and `dateLostFound` to pre-fill the form (used by Smart Search and the empty board). After saving, Smart Match is queued. |
+| `ReportActionServlet.java` | `/app/reports/mine`, `/app/reports/delete`, `/app/reports/flag` | My Reports; remove a report with a reason (soft delete); flag a report as abusive. |
+| `ClaimServlet.java` | `/app/claims/new`, `/edit`, `/cancel`, `/mine` | The student's side of claims: submit, edit or cancel while pending, list. Staff and admin get 403. |
+| `MatchesServlet.java` | `/app/matches?itemId=` | The match panel as an HTML fragment, for the owner, staff and admin only. |
+| `StaffServlet.java` | `/staff/reports`, `/staff/reports/verify`, `/status`, `/unflag`, `/rematch`, `/staff/claims`, `/staff/claims/review`, `/staff/claims/decide`, and `/admin/reports` | Staff work: report list, verify or unverify, mark returned, clear a flag, "Find matches again", claims queue, side-by-side review, approve or reject. `/admin/reports` is the same list, read-only. |
+| `AdminServlet.java` | `/admin/accounts`, `/new`, `/edit`, `/toggle`, `/admin/claims`, `/admin/logs` | Accounts (create, edit, suspend or reactivate), read-only claims list, activity log. |
+| `SmartMatchAdminServlet.java` | `/admin/smartmatch` | Smart Match status page; POST `action=start|stop` controls the evaluation run. |
 
-Every POST ends in a redirect (Post/Redirect/Get), so refreshing a page never resubmits a form.
+Every POST ends in a redirect (Post/Redirect/Get), so refreshing a page never resubmits a form; a form with errors is re-rendered instead.
 
 ## 5. Filters
 
-`AuthFilter.java` — A Java Filter mapped to `/*`. It sets the request encoding to UTF-8 for every request, and it guards everything under `/app/`: a request without a logged-in user in the session is redirected to `/login`. There is only this one filter, so there are no ordering issues between filters.
+`AuthFilter.java` — the only filter, mapped to `/*`. In order, it:
 
-## 6. Models
+1. sets UTF-8 on the request;
+2. checks the CSRF token (`_csrf`) on every POST; a missing or wrong token is a 403;
+3. for `/app/*`, `/staff/*` and `/admin/*`, sends a visitor without a session user to `/login`;
+4. re-reads the user's role and suspension state from MySQL on every request, so a role change or a suspension takes effect on the next click;
+5. allows `/staff/*` to STAFF only and `/admin/*` to ADMIN only, else 403;
+6. turns a database failure anywhere below it into the 503 page.
 
-| File | Description |
-| :---- | :---- |
-| `User.java` | Bean for an account: id, email, first and last name, PBKDF2 password hash, role. |
-| `SessionUser.java` | The small copy of the user kept in the session: id, name, short name, role. It never holds the password hash. |
-| `ItemReport.java` | Bean for a lost or found report: id, reporter, type, item name, category, description, location, date, status (always `OPEN` in Milestone 1). |
-| `ReportType.java` | Enum with the two report types, `LOST` and `FOUND`. |
-| `RegisterForm.java` | The registration as typed, and its validation rules (valid email up to 120 characters, names required and at most 60 characters, password of at least 8 characters that matches the confirmation). |
-| `ReportForm.java` | The report as typed, and its validation rules (type chosen, item name required and at most 100 characters, category from the fixed list, description required and at most 1000 characters, location at most 150, date given and not in the future). |
+## 6. Services (business rules)
 
-Validation lives in the two form models, not in the servlets. A servlet builds the form, calls `validate()`, and either re-renders the page with the errors or saves.
-
-## 7. Data Access (DAO)
+Each public method is one transaction (`Db.tx`): the change and its `activity_logs` row commit or roll back together. A broken rule throws a `RuleException` whose message is shown to the user.
 
 | File | Description |
 | :---- | :---- |
-| `UserDAO.java` | Stores and finds accounts by email (case-insensitive). The demo email always counts as taken. |
-| `ItemReportDAO.java` | Stores reports, finds one by id, detects a duplicate report, and searches by keyword and type, newest first. |
-| `SeedData.java` | The demo account and the four sample reports, kept as constants in code and shown to every session. |
+| `AccountService.java` | Registration, login check (refuses a suspended account), admin create, edit and suspend. An admin cannot change their own role or suspend themselves. Users are never deleted. |
+| `ReportService.java` | File (admins cannot; the same user cannot file the same report twice), view (removed reports hidden from students), edit (owner, while OPEN), remove (owner while OPEN, or staff/admin; reason of 5 to 255 characters), verify (staff, found items only), mark returned (staff, claimed items only), flag and clear flag. |
+| `ClaimService.java` | Create (students only; not your own report, found items only, item still OPEN, one claim per user per item), edit and cancel while PENDING, approve and reject (staff only). Approving needs the item verified at the desk; it locks the item row and then the claim row, marks the item CLAIMED and rejects the other pending claims, all in one transaction. |
+| `SmartMatchService.java` | Smart Match as a background job: one worker thread and a queue of 50. Filing or editing a report only enqueues it. Also runs Smart Search, the match panel rules and the evaluation run, and reads `<tomcat>\conf\smartmatch.properties` (re-read when it changes). Without a usable key it reports itself off and nothing else changes. |
 
-## 8. Utilities
+## 7. Models
 
 | File | Description |
 | :---- | :---- |
-| `Passwords.java` | Password hashing with PBKDF2-HMAC-SHA256 and a random salt (JDK only, no library). Rejects a malformed stored hash or an absurd iteration count, because a hash can arrive from a client cookie. |
-| `SessionData.java` | Gives each browser session its own `UserDAO` and `ItemReportDAO`, and reads and writes the account cookie described below. |
+| `User.java` | An account: id, email, first and last name, PBKDF2 password hash, role, active flag. |
+| `SessionUser.java` | What the session keeps: id, name, short name ("Demo S."), role. Never the password hash. |
+| `ItemReport.java` | A report: type, item name, category, description, location, date, academic term, status (OPEN, CLAIMED, RETURNED, REMOVED), removal reason, verification, flag, and the reporter's short and full name. |
+| `Claim.java` | A claim: item, claimant, explanation, status (PENDING, APPROVED, REJECTED), decision note, who decided, the item's status. |
+| `LogEntry.java` | One activity-log row as displayed: actor name, action, entity, details, time. |
+| `ReportType.java` | Enum `LOST`, `FOUND`. |
+| `RegisterForm.java` | The registration as typed, and its rules (valid email up to 120 characters, names required and at most 60, password at least 8 and matching the confirmation). |
+| `ReportForm.java` | The report as typed, and its rules (type chosen, item name up to 100, category from the fixed list of 14, description up to 1000, location up to 150, date given and not in the future, term from the list or derived from the date). |
+| `ClaimForm.java` | The claim explanation as typed (20 to 1000 characters). |
 
-## 9. Storage: Sessions and Cookies
+Validation lives in the form models, not in the servlets. A servlet builds the form, calls `validate()`, and either re-renders the page with the errors or saves.
 
-- **Session.** The logged-in user, and each browser session's own accounts and reports, are held in the `HttpSession` (cookie `JSESSIONID`, 30-minute timeout, cookie-only tracking). Nothing is shared between browsers and nothing is stored in the `ServletContext`. The board is therefore per browser: two browsers do not see each other's reports.
-- **Seed data.** The demo account and the four sample reports are constants in code, so every session sees them.
-- **Account cookie.** Registering also sets an HttpOnly cookie, `reclaim_acct` (30 days), holding that one account (email, names, password hash). When a new session starts the account is loaded from the cookie, so a returning user can log in after the session has expired. The cookie never holds a role, so an account read from it is always a Student.
-- **Limits.** Reports are lost when the session ends. A different browser cannot see another browser's reports. Registering again in the same browser replaces the cookie account. These go away in Milestone 2 with MySQL.
+## 8. Data Access (DAO)
 
-## 10. Website Flow
+DAOs are stateless; every method takes the caller's `Connection`, so it runs inside the service's transaction. All SQL uses prepared statements, and sort columns come from a whitelist.
 
-1. The user opens the site (`index.jsp`), which redirects to `/app/board`. Because the user is not logged in, `AuthFilter` redirects to the login page.
-2. A new user opens `register.jsp`, fills in the form, and submits it to `RegisterServlet`. On success the account is created, the account cookie is set, the user is logged in, and the board opens with a welcome message. On a validation error the form is shown again with the errors.
-3. An existing user logs in on `login.jsp`; `LoginServlet` checks the credentials, starts the session, and redirects to the board with a "Welcome back" message. On failure the page shows "Invalid email or password."
-4. On the board (`BoardServlet` → `board.jsp`) the user searches by keyword and filters by Lost or Found. Each card links to the item page.
-5. The user chooses "Report an item" (`report_form.jsp`) and submits the form to `ReportFormServlet`. If valid and not a duplicate, the report is saved and the user is redirected to the item page with a "Report filed" message. Otherwise the form is shown again with the errors.
-6. The item page (`ItemViewServlet` → `item.jsp`) shows the full report. An unknown id gives a 404.
-7. Every request under `/app/*` passes through `AuthFilter`; if the session has no logged-in user, the filter redirects to `login.jsp`.
-8. The user logs out with the navigation bar button (a POST to `LogoutServlet`). The session user is removed and the login page opens with a "logged out" message.
+| File | Description |
+| :---- | :---- |
+| `UserDAO.java` | Insert, find by email (case-insensitive) or id, update, suspend or reactivate, paged search. |
+| `ItemReportDAO.java` | Insert, find (and lock with `FOR UPDATE`), owner-only update (the rule is in the `WHERE`), duplicate check, soft remove, verify, status, flag, and the paged board search (MySQL FULLTEXT, falling back to `LIKE` for words under 3 characters). |
+| `ClaimDAO.java` | Insert, find (and lock), edit and delete own pending claim, decide, list the other pending claims on an item, paged search. A cancelled claim is deleted; approved and rejected ones are kept. |
+| `ActivityLogDAO.java` | Insert a log row on the caller's connection; paged search for the admin log. |
+| `MatchDAO.java` | Smart Match storage: reads reports as item attributes only (no user id, name or email is selected), stores embeddings with their model and text hash, loads candidates, upserts suggestions for both reports of a pair, reads the panel. |
+| `Sql.java` | Small JDBC helpers shared by the DAOs. |
 
-## 11. Build and Run
+## 9. Utilities and Smart Match package
 
-- **NetBeans:** open the project and choose Run (deploys to the registered Tomcat 9). The app opens at `http://localhost:8080/ReClaim/`.
+| File | Description |
+| :---- | :---- |
+| `util/Db.java` | Gets connections from the Tomcat JNDI pool `jdbc/reclaim` and runs work in a transaction (commit on return, roll back on any exception). |
+| `util/Passwords.java` | PBKDF2-HMAC-SHA256 with a random salt, stored as `iterations:salt:hash` (JDK only). |
+| `util/TableParams.java`, `util/Page.java` | Page, sort and direction from the query string (sort keys through a whitelist), and one page of rows for the pager. |
+| `util/Web.java` | Request helpers: trimmed parameters, ids, the session user, flash messages, redirects. |
+| `util/RuleException.java`, `util/DbException.java` | A broken business rule (message for the user), and a database failure (becomes the 503 page). |
+| `smartmatch/` | The AI pipeline, with no servlet or database imports. `Report` is the PII boundary (item attributes only). `MatchService` shortlists by cosine and asks the ranking model; `AiGovernor` spaces every call, enforces the daily cap and cools down after a 429 or 503; `OpenAiCompat` and the `Compat*Provider` classes call the API; `EvalRunner` and `EvalRun` run the evaluation over `pairs.json` and `distractors.json` (120 sample reports); `FakeAiServer` and the `*SelfTest` classes are test infrastructure. |
+
+## 10. Storage
+
+- **MySQL** (`db/schema.sql`): `users`, `item_reports`, `claims`, `match_suggestions`, `activity_logs`. Reached through the Tomcat pool `jdbc/reclaim`, which is defined in Tomcat's own `conf\context.xml` (by `scripts/configure-tomcat.ps1`), so neither the repo nor the WAR holds the database password.
+- **Nothing is deleted.** Users are suspended; reports are removed with a reason (status REMOVED) and stay visible to staff and admin. Only a cancelled pending claim is deleted, and its log row remains.
+- **Session.** Only the `SessionUser`, the CSRF token and one-shot flash messages. Cookie-only tracking, 30-minute timeout. Nothing is stored in the `ServletContext`.
+- **Smart Match config.** `<tomcat>\conf\smartmatch.properties` (API key, models, `call.delay.ms`, `daily.cap`), outside the repo and the WAR; the template is `smartmatch.properties.example`. The governor's call counts are kept in memory.
+- **Custody desk text.** The `reclaim.desk` context-param in `web.xml` (currently "Custody desk, ACB 1.5 · Monday to Friday, 8:00 am to 4:30 pm"). An empty value hides every "Where to go" line.
+
+## 11. Website Flow
+
+1. The user opens the site (`index.jsp`), which redirects to `/app/board`. Not logged in, so `AuthFilter` redirects to the login page.
+2. A new user registers (`register.jsp` → `RegisterServlet`) and lands on the board, logged in as a Student. An existing user logs in (`login.jsp` → `LoginServlet`).
+3. On the board the user searches by keyword and filters, or types a description into the Smart Search box. Smart Search (`SearchServlet` → `search.jsp`) lists the closest open reports of the other kind; if nothing fits, "File it as a report" opens the form pre-filled.
+4. The user files a report (`report_form.jsp` → `ReportFormServlet`). It is saved, logged and queued for Smart Match, and the item page opens with a "What happens next" card: bring a found item to the custody desk, watch for matches, follow it under My reports.
+5. In the background, Smart Match embeds the report, shortlists the closest open reports of the other kind and asks the ranking model to rank them and give a reason. Suggestions appear in "Possible matches" on the item pages of both reports, for their owners, staff and admin.
+6. A staff member brings a found item to the desk and, on its item page, presses "Item is at the desk: verify". The custody rail moves to "At the desk".
+7. The owner opens the found item and presses "Claim this item" (`claim_form.jsp` → `ClaimServlet`), explaining something only the owner would know. They can edit or cancel it under My claims while it is pending.
+8. Staff open the claims queue (`claims_queue.jsp`), review the claim next to the report (`claim_review.jsp`) and approve or reject it with a note. Approval marks the item CLAIMED and rejects any other pending claims, in one transaction. The student's My claims shows the decision and "Where to go".
+9. When the owner collects the item, staff press "Mark as returned"; the rail reaches "Returned".
+10. Anyone can report an abusive report (flag); staff clear the flag or remove the report with a reason. An owner can remove their own open report.
+11. Admins manage accounts, read reports, claims and the activity log, and check Smart Match on `/admin/smartmatch`, where they can also start the evaluation run.
+12. The user logs out with the navigation bar button (a POST to `LogoutServlet`).
+
+Throughout: every request passes `AuthFilter`; every form carries the CSRF token; every state change writes an activity-log row in the same transaction.
+
+## 12. Build and Run
+
+Requirements: JDK 17 or newer (21 recommended), Apache Tomcat 9, MySQL 8 or newer, Apache NetBeans (Ant web application).
+
+- **Database (once):** as MySQL root, run `db/setup-local.sql`, `db/schema.sql`, `db/seed.sql` (details in `docs/milestone-2.md`).
+- **Tomcat (once):** `pwsh scripts\configure-tomcat.ps1` installs the MySQL driver and the `jdbc/reclaim` pool.
+- **Smart Match (optional):** copy `smartmatch.properties.example` to `<tomcat>\conf\smartmatch.properties` and add the key (`docs/final.md`). Without it, everything except Smart Match works.
+- **NetBeans:** right-click → Run. The app opens at `http://localhost:8080/ReClaim/`.
 - **Command line:** `ant clean dist` builds `dist\ReClaim.war`; copy it to `<tomcat>\webapps\`.
-- **Check:** with the app running, `pwsh scripts\smoke-m1.ps1` runs the acceptance checks from `docs/milestone-1.md`.
-
-Requirements: JDK 17 or newer, Apache Tomcat 9, Apache NetBeans (Ant web application).
+- **Check:** with the app and MySQL running, `pwsh scripts\smoke-m2.ps1` runs the acceptance checks (`-FilesOnly` for the source-tree checks alone). `pwsh scripts\selftest-smartmatch.ps1` tests the Smart Match pipeline against a fake AI server, with no Tomcat or MySQL.

@@ -49,4 +49,7 @@ public class ItemReport {
 
     // fmt:formatDate cannot format java.time types
     public String getDateDisplay() { return dateLostFound.format(DISPLAY); }
+
+    /** "0126": the board card's reference number. Not fmt:formatNumber, which pads only when the browser sends Accept-Language. */
+    public String getRef() { return String.format("%04d", id); }
 }

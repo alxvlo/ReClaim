@@ -61,6 +61,7 @@ Request path: `AuthFilter` (`/*`: UTF-8, then a CSRF token check on every POST, 
 - `docs/milestone-2.md` says how to set up and what exists; the criteria are in `docs/superpowers/specs/2026-11-08-m2-final-design.md`. `docs/milestone-1.md` is kept as history (its storage criteria 15 to 19 are retired). Update the spec and `scripts/smoke-m2.ps1` together when criteria change; don't quietly drop a check.
 - `fmt:formatDate` doesn't handle `java.time` types. Format in the servlet or via a getter.
 - Admins don't file reports and don't decide claims: enforced in `AuthFilter` (URL prefix), the servlet and the service, not only by hiding buttons.
+- The custody desk text ("Where to go") is the `reclaim.desk` context-param in `web.xml`; an empty value hides it. `item.jsp` shows its "What happens next" card by reading the flash `Report filed.` before `header.jsp` removes it, so keep that wording. Item-page text must never say "Verified at" unless the item is verified, nor "Possible matches" outside the AI panel: smoke M2-18 and F11/F13 grep for those (case-insensitive).
 - MySQL FULLTEXT: words under 3 characters are not indexed, so `ItemReportDAO.search` falls back to `LIKE` for those queries.
 - A `conf\Catalina\localhost\ReClaim.xml` descriptor left by NetBeans overrides the WAR in `webapps`. Its docBase should be this project's `build\web`.
 - Conventional Commits; branches `<type>/<short-desc>`. Don't push or open PRs without asking.

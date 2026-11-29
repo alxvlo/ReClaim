@@ -4,7 +4,7 @@ Criteria and design: `docs/superpowers/specs/2026-11-08-m2-final-design.md` (F1 
 
 ## Turn it on
 
-Copy `smartmatch.properties.example` to `<tomcat>\conf\smartmatch.properties` and put your Gemini key in `embed.apiKey` and `rank.apiKey`. The file lives outside the repo and the WAR and is gitignored. It is re-read when its modification time changes, so no restart is needed (editing it resets the governor's in-memory counters). With no usable key Smart Match is off: no match panel, nothing else changes.
+Copy `smartmatch.properties.example` to `<tomcat>\conf\smartmatch.properties` and put your Gemini key in `embed.apiKey` and `rank.apiKey`. The file lives outside the repo and the WAR and is gitignored. It is re-read when its modification time changes, so no restart is needed (editing it resets the governor's in-memory counters). With no usable key Smart Match is off: no match panel, nothing else changes. Deploying to a server, and what happens when the AI fails: `docs/demo-setup.md` (Step 3, Appendix B and "When the AI doesn't work").
 
 Optional demo data: as MySQL root, after `db/seed.sql`, run `db/seed-demo.sql` (the command is in its first lines). It adds the 120 sample reports (60 LOST under the demo student, 60 FOUND under the demo staff user). It embeds nothing and calls no API; open a report as staff and press "Find matches again", or file one, to start matching.
 
@@ -27,6 +27,12 @@ Optional demo data: as MySQL root, after `db/seed.sql`, run `db/seed-demo.sql` (
 ## Recording F14 and F15 (needs the real key)
 
 The two real runs of 2026-11-09 were throttled by the free tier part-way through (a 429, then silent failures and 8 s timeouts), so only Stage 1 recall and precision are valid so far. For a clean run keep `call.delay.ms=6000` (the example default since 2026-11-09; 4000 is exactly Gemini's 15-per-minute limit for the ranking model) and set `timeout.ms=20000` in `<tomcat>\conf\smartmatch.properties` (no restart needed), pick a day with at least 190 free calls left, sign in as an admin, open `/admin/smartmatch` and press Start evaluation. About 18 minutes at one call per 6 seconds. A run that gets rate-limited now stops and says so instead of recording invalid numbers; wait out the cool-down and press Start again, and it resumes from the embeddings it already has. Copy the table into proposal section 6.10 D and 6.12 (replacing "pending a clean run"), including any target that is missed, and read the free-tier quota in AI Studio at the same time for the slides.
+
+## UI pass (2026-11-10)
+
+Criteria U1 to U7 in the spec; chosen by an ADHD pass, all JSP and CSS plus one `web.xml` value, Bootstrap kept. The navbar folds behind a menu button below the `lg` breakpoint and marks the current tab. A FOUND item's page has a custody rail (Reported, At the desk, Claimed, Returned) with the verify, claim and return buttons on the step they complete (`includes/custody_rail.jsp`). The first view after filing shows a "What happens next" card; `item.jsp` reads the one-shot flash `Report filed.` before `header.jsp` removes it, so rewording that flash in `ReportFormServlet` hides the card (smoke U5 would catch it). An empty board search offers Smart Search and a pre-filled report. Board cards are drawn as accession tags: LOST or FOUND in words, "No. 0123", a two-letter category mark (CSS only, hidden from screen readers) and a dashed red (lost) or solid navy (found) edge.
+
+The custody desk text is the `reclaim.desk` context-param in `web/WEB-INF/web.xml` (given by the user: ACB 1.5, Monday to Friday, 8:00 am to 4:30 pm; no ID rule was given). An empty value hides every "Where to go" line. Contrast of the new colours, computed with the WCAG formula from the CSS values: red `#9b2226` text on the card 7.8:1, navy on gold (current step) 6.1:1, muted text 6.2:1, the to-do circle border 3.8:1 (non-text, needs 3:1). Phone layout was not checked by the script.
 
 ## Known limits
 
