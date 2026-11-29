@@ -1,12 +1,14 @@
 package asia.uap.reclaim.controller;
 
+import asia.uap.reclaim.dao.UserDAO;
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.model.User;
-import asia.uap.reclaim.dao.UserDAO;
 import asia.uap.reclaim.util.Db;
 import asia.uap.reclaim.util.Passwords;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -31,7 +33,12 @@ public class LoginServlet extends HttpServlet {
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String email = Web.param(req, "email");
         String password = Web.param(req, "password"); // registration trims it too
-        User user = Db.tx(c -> users.findByEmail(c, email));
+        User user;
+        try (Connection c = Db.connect()) {
+            user = users.findByEmail(c, email);
+        } catch (SQLException e) {
+            throw new ServletException(e);
+        }
         String error = null;
         if (user == null || !Passwords.verify(password, user.getPasswordHash())) {
             error = "Invalid email or password."; // same message for unknown email and wrong password

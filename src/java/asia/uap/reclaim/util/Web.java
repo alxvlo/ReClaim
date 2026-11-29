@@ -4,11 +4,15 @@ import asia.uap.reclaim.dao.ItemReportDAO;
 import asia.uap.reclaim.model.ItemReport;
 import asia.uap.reclaim.model.SessionUser;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 /** Small request helpers the servlets share. */
 public final class Web {
+
+    private static final ItemReportDAO REPORTS = new ItemReportDAO();
 
     private Web() {}
 
@@ -34,8 +38,8 @@ public final class Web {
     }
 
     /** The report as the signed-in user may see it, or null: a removed report is hidden from students (staff and admin still see it). */
-    public static ItemReport item(HttpServletRequest req, int id) {
-        ItemReport r = Db.tx(c -> new ItemReportDAO().findById(c, id));
+    public static ItemReport item(Connection c, HttpServletRequest req, int id) throws SQLException {
+        ItemReport r = REPORTS.findById(c, id);
         return r == null || (r.isRemoved() && user(req).isStudent()) ? null : r;
     }
 

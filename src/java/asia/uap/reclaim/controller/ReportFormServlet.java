@@ -10,6 +10,8 @@ import asia.uap.reclaim.util.Db;
 import asia.uap.reclaim.util.RuleException;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
 import javax.servlet.ServletException;
@@ -38,7 +40,12 @@ public class ReportFormServlet extends HttpServlet {
                     Web.param(req, "dateLostFound"), ""), 0);
             return;
         }
-        ItemReport item = Web.item(req, Web.id(req, "id"));
+        ItemReport item;
+        try (Connection c = Db.connect()) {
+            item = Web.item(c, req, Web.id(req, "id"));
+        } catch (SQLException e) {
+            throw new ServletException(e);
+        }
         if (item == null || item.getReporterId() != me.getId()) {
             resp.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
@@ -61,42 +68,49 @@ public class ReportFormServlet extends HttpServlet {
         }
         ReportForm f = new ReportForm(req.getParameter("type"), Web.param(req, "itemName"), Web.param(req, "category"),
                 Web.param(req, "description"), Web.param(req, "location"), Web.param(req, "dateLostFound"), Web.param(req, "term"));
-        int editId = isEdit(req) ? Web.id(req, "id") : 0;
+        int id = isEdit(req) ? Web.id(req, "id") : 0;   // 0 = a new report
+        boolean isNew = id == 0;
         String location = f.getLocation().isEmpty() ? null : f.getLocation();
 
         List<String> errors = f.validate();
-        int id = editId;
         if (errors.isEmpty()) {
+            Connection c = null;
             try {
+                c = Db.connect();
+                c.setAutoCommit(false);   // the report and its log row are saved together
                 // ponytail: check-then-insert, so two simultaneous identical submits could both pass. A unique key needs a date+name column set; add if it matters.
-                id = Db.tx(c -> {
-                    if (reports.existsDuplicate(c, me.getId(), f.getType(), f.getItemName(), f.getDate(), editId)) {
-                        throw new RuleException("You already filed this report.");
-                    }
-                    if (editId == 0) {
-                        int newId = reports.insert(c, me.getId(), f.getType(), f.getItemName(), f.getCategory(), f.getDescription(),
-                                location, f.getDate(), f.getTerm());
-                        log.insert(c, me.getId(), "REPORT_CREATED", "REPORT", newId, f.getType() + ": " + f.getItemName());
-                        return newId;
-                    }
-                    // Owner edit, only while OPEN (the rule is in the UPDATE's WHERE). The type cannot change.
-                    if (reports.update(c, editId, me.getId(), f.getItemName(), f.getCategory(), f.getDescription(), location, f.getDate(), f.getTerm()) == 0) {
+                if (reports.existsDuplicate(c, me.getId(), f.getType(), f.getItemName(), f.getDate(), id)) {
+                    throw new RuleException("You already filed this report.");
+                }
+                if (isNew) {
+                    id = reports.insert(c, me.getId(), f.getType(), f.getItemName(), f.getCategory(), f.getDescription(),
+                            location, f.getDate(), f.getTerm());
+                    log.insert(c, me.getId(), "REPORT_CREATED", "REPORT", id, f.getType() + ": " + f.getItemName());
+                } else {
+                    // Owner edit, only while OPEN: the rule is in the UPDATE's WHERE, so 0 rows means it was refused. The type cannot change.
+                    if (reports.update(c, id, me.getId(), f.getItemName(), f.getCategory(), f.getDescription(), location, f.getDate(), f.getTerm()) == 0) {
                         throw new RuleException("This report can no longer be edited.");
                     }
-                    log.insert(c, me.getId(), "REPORT_UPDATED", "REPORT", editId, f.getItemName());
-                    return editId;
-                });
-                SmartMatchService.submit(id);   // after the commit; only enqueues. An unchanged text costs no embedding call.
+                    log.insert(c, me.getId(), "REPORT_UPDATED", "REPORT", id, f.getItemName());
+                }
+                c.commit();
             } catch (RuleException e) {
+                Db.rollback(c);
                 errors = List.of(e.getMessage());
+            } catch (SQLException e) {
+                Db.rollback(c);
+                throw new ServletException(e);
+            } finally {
+                Db.close(c);
             }
         }
         if (!errors.isEmpty()) {
             req.setAttribute("errors", errors);
-            showForm(req, resp, f, editId);
+            showForm(req, resp, f, isNew ? 0 : id);
             return;
         }
-        Web.flash(req, editId == 0 ? "Report filed." : "Report updated.");
+        SmartMatchService.submit(id);   // after the commit; only enqueues. An unchanged text costs no embedding call.
+        Web.flash(req, isNew ? "Report filed." : "Report updated.");
         Web.redirect(req, resp, "/app/items/view?id=" + id);
     }
 

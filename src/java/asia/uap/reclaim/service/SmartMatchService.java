@@ -8,12 +8,15 @@ import asia.uap.reclaim.smartmatch.AiGovernor;
 import asia.uap.reclaim.smartmatch.GeminiClient;
 import asia.uap.reclaim.smartmatch.MatchService;
 import asia.uap.reclaim.smartmatch.Report;
+import asia.uap.reclaim.smartmatch.Suggestion;
 import asia.uap.reclaim.smartmatch.Vectors;
 import asia.uap.reclaim.util.Db;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -87,31 +90,37 @@ public final class SmartMatchService {
         highWater = Math.max(highWater, WORKER.getQueue().size());
     }
 
-    private record Loaded(Report report, String hash, float[] vector) {}
-
+    /** The job: read the report, embed it (AI call), save the embedding and read the candidates, rank them (AI call), save suggestions.
+     *  No database connection is held while the AI is called. */
     private static void run(int id, Config cfg) {
         String model = cfg.ai().embedModelId();
         try {
-            Loaded l = Db.tx(c -> {
-                Report r = DAO.load(c, id);
-                if (r == null) return null;
-                float[] v = DAO.storedVector(c, id, model);
-                return new Loaded(r, v == null ? null : DAO.storedHash(c, id, model), v);
-            });
-            if (l == null) return;
-            float[] vector = l.vector();
-            MatchService.Embedded e = cfg.svc().refreshEmbedding(l.report(), l.hash());   // null = text unchanged, keep the stored vector
-            if (e != null) {
-                if (e.vector() == null) return;                                           // embedding failed or refused: report stays unmatched
-                vector = e.vector();
-                Db.tx(c -> { DAO.saveEmbedding(c, id, e.vector(), model, e.hash()); return null; });
+            Report report;
+            float[] vector;
+            String hash = null;
+            try (Connection c = Db.connect()) {
+                report = DAO.load(c, id);
+                if (report == null) return;                                               // not OPEN any more: nothing to match
+                vector = DAO.storedVector(c, id, model);
+                if (vector != null) hash = DAO.storedHash(c, id, model);
             }
+            MatchService.Embedded e = cfg.svc().refreshEmbedding(report, hash);          // null = text unchanged, keep the stored vector
+            if (e != null && e.vector() == null) return;                                  // embedding failed or refused: report stays unmatched
+            if (e != null) vector = e.vector();
             Map<Integer, float[]> vectors = new HashMap<>();
-            List<Report> candidates = Db.tx(c -> DAO.candidates(c, l.report(), model, vectors));
-            var suggestions = MatchService.withReciprocals(cfg.svc().match(l.report(), vector, candidates, vectors));
-            if (!suggestions.isEmpty()) Db.tx(c -> { DAO.upsert(c, suggestions); return null; });
+            List<Report> candidates;
+            try (Connection c = Db.connect()) {
+                if (e != null) DAO.saveEmbedding(c, id, e.vector(), model, e.hash());
+                candidates = DAO.candidates(c, report, model, vectors);
+            }
+            List<Suggestion> suggestions = MatchService.withReciprocals(cfg.svc().match(report, vector, candidates, vectors));
+            if (!suggestions.isEmpty()) {
+                try (Connection c = Db.connect()) {
+                    DAO.upsert(c, suggestions);
+                }
+            }
             DONE.incrementAndGet();
-        } catch (RuntimeException ex) {
+        } catch (SQLException | RuntimeException ex) {
             FAILED.incrementAndGet();
             LOG.warning("smart match failed for item " + id + ": " + ex);
         }
@@ -132,45 +141,44 @@ public final class SmartMatchService {
     });
 
     /**
-     * The 10 closest OPEN reports of the opposite type, best first; null when the AI was not used (off, below search.reserve,
-     * refused or failed), so the caller falls back to keyword matches. A repeated text costs no call.
+     * Step 1: the embedding of what the student typed, or null when the AI was not used (off, below search.reserve, refused or
+     * failed), so the caller shows keyword matches instead. A repeated text costs no call.
      */
-    public static List<Hit> search(String type, String description, String where, LocalDate around) {
+    public static float[] embedSearch(String description, String where) {
         Config cfg = config();
         if (cfg == null) return null;
-        String model = cfg.ai().embedModelId();
         String text = Report.searchText(description, where);
-        String key = model + '\n' + text;
-        float[] cached = QUERY_VECTORS.get(key);
-        if (cached == null) {
+        String key = cfg.ai().embedModelId() + '\n' + text;
+        float[] vector = QUERY_VECTORS.get(key);
+        if (vector == null) {
             if (cfg.gov().dailyCap() - cfg.gov().used() <= cfg.searchReserve()) return null;   // keep the rest for new reports
-            cached = cfg.svc().tryEmbed(text);
-            if (cached == null) return null;
-            QUERY_VECTORS.put(key, cached);
+            vector = cfg.svc().tryEmbed(text);
+            if (vector == null) return null;
+            QUERY_VECTORS.put(key, vector);
         }
-        float[] q = cached;
+        return vector;
+    }
+
+    /** Step 2: the 10 OPEN reports of the opposite type closest to that embedding, best first (cosine similarity, no AI call). */
+    public static List<Hit> closest(Connection c, String type, float[] vector, LocalDate around) throws SQLException {
+        Config cfg = config();
+        if (cfg == null) return List.of();
         Map<Integer, float[]> vectors = new HashMap<>();
         Report searcher = new Report(0, type, "", "", "", "");   // candidates() wants the searcher's type; id 0 excludes nothing
         Map<Integer, Double> score = new HashMap<>();
-        for (Report r : Db.tx(c -> DAO.candidates(c, searcher, model, around, vectors))) score.put(r.id(), Vectors.cosine(q, vectors.get(r.id())));
+        for (Report r : DAO.candidates(c, searcher, cfg.ai().embedModelId(), around, vectors)) score.put(r.id(), Vectors.cosine(vector, vectors.get(r.id())));
         List<Integer> best = score.keySet().stream().sorted((a, b) -> Double.compare(score.get(b), score.get(a))).limit(10).toList();
-        return Db.tx(c -> {
-            List<Hit> out = new ArrayList<>();
-            for (int id : best) {
-                ItemReport item = ITEMS.findById(c, id);
-                if (item != null) out.add(new Hit(item, Math.round(Math.max(0, score.get(id)) * 100)));
-            }
-            return out;
-        });
+        List<Hit> out = new ArrayList<>();
+        for (int id : best) {
+            ItemReport item = ITEMS.findById(c, id);
+            if (item != null) out.add(new Hit(item, Math.round(Math.max(0, score.get(id)) * 100)));
+        }
+        return out;
     }
 
     /** The owner and staff or admin may see an item's suggestions; no other student. */
     public static boolean canSee(SessionUser viewer, ItemReport item) {
         return item.getReporterId() == viewer.getId() || !viewer.isStudent();
-    }
-
-    public static List<MatchDAO.Row> panel(int itemId) {
-        return Db.tx(c -> DAO.forItem(c, itemId));
     }
 
     /** For /admin/smartmatch. Never includes a key. */

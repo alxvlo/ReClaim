@@ -7,6 +7,8 @@ import asia.uap.reclaim.util.Db;
 import asia.uap.reclaim.util.TableParams;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Map;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -31,7 +33,11 @@ public class BoardServlet extends HttpServlet {
         q.term = Web.param(req, "term");
         TableParams t = TableParams.of(req, SORTS, "newest", false);
 
-        req.setAttribute("pg", Db.tx(c -> reports.search(c, q, t)));
+        try (Connection c = Db.connect()) {
+            req.setAttribute("pg", reports.search(c, q, t));
+        } catch (SQLException e) {
+            throw new ServletException(e);
+        }
         req.setAttribute("base", TableParams.base(req, "q", "type", "category", "status", "term"));
         req.setAttribute("q", q.q);
         req.setAttribute("type", q.type);

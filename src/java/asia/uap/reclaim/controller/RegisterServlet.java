@@ -1,14 +1,16 @@
 package asia.uap.reclaim.controller;
 
-import asia.uap.reclaim.model.RegisterForm;
-import asia.uap.reclaim.model.User;
 import asia.uap.reclaim.dao.ActivityLogDAO;
 import asia.uap.reclaim.dao.UserDAO;
+import asia.uap.reclaim.model.RegisterForm;
+import asia.uap.reclaim.model.User;
 import asia.uap.reclaim.util.Db;
 import asia.uap.reclaim.util.Passwords;
 import asia.uap.reclaim.util.RuleException;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -35,16 +37,24 @@ public class RegisterServlet extends HttpServlet {
         List<String> errors = form.validate();
         User user = null;
         if (errors.isEmpty()) {
-            String hash = Passwords.hash(form.getPassword()); // slow by design: keep it out of the transaction
+            String hash = Passwords.hash(form.getPassword()); // slow by design: done before the connection is taken
             User u = new User(form.getEmail(), form.getFirstName(), form.getLastName(), hash, "STUDENT"); // sign-ups are always students
+            Connection c = null;
             try {
-                user = Db.tx(c -> {
-                    if (!users.insert(c, u)) throw new RuleException("That email is already registered.");
-                    log.insert(c, u.getId(), "USER_REGISTERED", "USER", u.getId(), u.getEmail() + " as STUDENT");
-                    return u;
-                });
+                c = Db.connect();
+                c.setAutoCommit(false);   // the account and its log row are saved together
+                if (!users.insert(c, u)) throw new RuleException("That email is already registered.");
+                log.insert(c, u.getId(), "USER_REGISTERED", "USER", u.getId(), u.getEmail() + " as STUDENT");
+                c.commit();
+                user = u;
             } catch (RuleException e) {
+                Db.rollback(c);
                 errors = List.of(e.getMessage());
+            } catch (SQLException e) {
+                Db.rollback(c);
+                throw new ServletException(e);
+            } finally {
+                Db.close(c);
             }
         }
         if (user == null) {

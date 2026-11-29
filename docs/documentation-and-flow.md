@@ -67,7 +67,7 @@ All views except `index.jsp` sit under `WEB-INF/pages/`, so a browser cannot req
 
 ## 4. Servlets
 
-All servlets use `@WebServlet`. Several URLs share one servlet and switch on the servlet path. As in RateMyProfessor, a servlet calls the DAOs itself; there is no service layer in between. Each change runs in one transaction with its `activity_logs` row (`Db.tx`): both are saved, or neither. A broken rule throws a `RuleException`, which rolls the transaction back; the servlet catches it and shows its message.
+All servlets use `@WebServlet`. Several URLs share one servlet and switch on the servlet path. As in RateMyProfessor, a servlet calls the DAOs itself; there is no service layer in between. A servlet that changes data writes its transaction out the way the course's bobbit `PostThread` does: `c = Db.connect()`, `c.setAutoCommit(false)`, the change and its `activity_logs` row, `c.commit()`; in `catch`, `Db.rollback(c)`; in `finally`, `Db.close(c)`. So a change and its log row are saved together or not at all. A broken rule throws a `RuleException`: the servlet rolls back and shows its message. A database error (`SQLException`) also rolls back and is passed on as a `ServletException`, which `AuthFilter` turns into the 503 page. Reads use try-with-resources (`try (Connection c = Db.connect()) { ... }`), which closes the connection by itself.
 
 | File | URL | Description and rules |
 | :---- | :---- | :---- |
@@ -96,7 +96,7 @@ Every POST ends in a redirect (Post/Redirect/Get), so refreshing a page never re
 3. for `/app/*`, `/staff/*` and `/admin/*`, sends a visitor without a session user to `/login`;
 4. re-reads the user's role and suspension state from MySQL on every request, so a role change or a suspension takes effect on the next click;
 5. allows `/staff/*` to STAFF only and `/admin/*` to ADMIN only, else 403;
-6. turns a database failure anywhere below it into the 503 page.
+6. turns a database failure anywhere below it (an `SQLException`, on its own or inside a `ServletException`) into the 503 page.
 
 ## 6. Background job: `service/SmartMatchService.java`
 
@@ -135,11 +135,11 @@ DAOs are stateless; every method takes the caller's `Connection`, so it runs ins
 
 | File | Description |
 | :---- | :---- |
-| `util/Db.java` | Gets connections from the Tomcat JNDI pool `jdbc/reclaim` and runs work in a transaction (commit on return, roll back on any exception). |
+| `util/Db.java` | `connect()` gets a connection from the Tomcat JNDI pool `jdbc/reclaim` (a missing pool is reported as an `SQLException`, like a database that is down); `rollback(c)` and `close(c)` are the null-safe calls a servlet makes in `catch` and `finally`. |
 | `util/Passwords.java` | PBKDF2-HMAC-SHA256 with a random salt, stored as `iterations:salt:hash` (JDK only). |
 | `util/TableParams.java`, `util/Page.java` | Page, sort and direction from the query string (sort keys through a whitelist), and one page of rows for the pager. |
 | `util/Web.java` | Request helpers: trimmed parameters, ids, the session user, the report as this user may see it, flash messages, redirects. |
-| `util/RuleException.java`, `util/DbException.java` | A broken business rule (message for the user), and a database failure (becomes the 503 page). |
+| `util/RuleException.java` | A broken business rule. Its message is shown to the user, and the servlet rolls the transaction back. |
 | `smartmatch/` | The AI pipeline, with no servlet or database imports. `GeminiClient` is the one class that talks to the AI (like RateMyProfessor's single AI client): embeddings and the ranking call, over Gemini's OpenAI-compatible REST API. `AiGovernor` sits in front of every call: spacing, daily cap, cool-down after a 429 or 503. `MatchService` shortlists by cosine similarity, asks the ranking model and throws away anything the model invented. `Report` is the PII boundary (item attributes only). `LiveEval` measures the pipeline on `pairs.json` and `distractors.json` (120 sample reports) from the command line. `FakeAiServer` and the `*SelfTest` classes are test infrastructure. |
 
 ## 10. Storage

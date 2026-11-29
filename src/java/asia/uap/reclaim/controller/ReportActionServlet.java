@@ -9,6 +9,8 @@ import asia.uap.reclaim.util.RuleException;
 import asia.uap.reclaim.util.TableParams;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Map;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -32,36 +34,40 @@ public class ReportActionServlet extends HttpServlet {
         }
         ItemReportDAO.Query q = new ItemReportDAO.Query();
         q.reporterId = Web.user(req).getId();
-        TableParams t = TableParams.of(req, SORTS, "newest", false);
-        req.setAttribute("pg", Db.tx(c -> reports.search(c, q, t)));
+        try (Connection c = Db.connect()) {
+            req.setAttribute("pg", reports.search(c, q, TableParams.of(req, SORTS, "newest", false)));
+        } catch (SQLException e) {
+            throw new ServletException(e);
+        }
         req.setAttribute("base", TableParams.base(req));
         req.getRequestDispatcher("/WEB-INF/pages/my_reports.jsp").forward(req, resp);
     }
 
     @Override
-    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         SessionUser me = Web.user(req);
         int id = Web.id(req, "id");
         String reason = Web.param(req, "reason");
         boolean delete = req.getServletPath().endsWith("/delete");
         String back = "/app/items/view?id=" + id;
+        Connection c = null;
         try {
             if (reason.length() < 5 || reason.length() > 255) throw new RuleException("Give a reason of 5 to 255 characters.");
-            Db.tx(c -> {
-                ItemReport r = reports.findById(c, id);
-                if (r == null || r.isRemoved()) throw new RuleException("Report not found.");
-                if (delete) {
-                    // Soft delete. The owner may remove an OPEN report; staff and admin may remove any report.
-                    boolean owner = r.getReporterId() == me.getId() && "OPEN".equals(r.getStatus());
-                    if (!owner && me.isStudent()) throw new RuleException("You cannot remove this report.");
-                    reports.remove(c, id, reason);
-                    log.insert(c, me.getId(), "REPORT_REMOVED", "REPORT", id, r.getItemName() + ": " + reason);
-                } else {
-                    reports.setFlag(c, id, true, reason, me.getId());
-                    log.insert(c, me.getId(), "REPORT_FLAGGED", "REPORT", id, r.getItemName() + ": " + reason);
-                }
-                return null;
-            });
+            c = Db.connect();
+            c.setAutoCommit(false);   // the change and its log row are saved together
+            ItemReport r = reports.findById(c, id);
+            if (r == null || r.isRemoved()) throw new RuleException("Report not found.");
+            if (delete) {
+                // Soft delete. The owner may remove an OPEN report; staff and admin may remove any report.
+                boolean owner = r.getReporterId() == me.getId() && "OPEN".equals(r.getStatus());
+                if (!owner && me.isStudent()) throw new RuleException("You cannot remove this report.");
+                reports.remove(c, id, reason);
+                log.insert(c, me.getId(), "REPORT_REMOVED", "REPORT", id, r.getItemName() + ": " + reason);
+            } else {
+                reports.setFlag(c, id, true, reason, me.getId());
+                log.insert(c, me.getId(), "REPORT_FLAGGED", "REPORT", id, r.getItemName() + ": " + reason);
+            }
+            c.commit();
             if (delete) {
                 Web.flash(req, "Report removed.");
                 back = "/app/board";
@@ -69,7 +75,13 @@ public class ReportActionServlet extends HttpServlet {
                 Web.flash(req, "Report flagged for staff review.");
             }
         } catch (RuleException e) {
+            Db.rollback(c);
             Web.flashError(req, e.getMessage());
+        } catch (SQLException e) {
+            Db.rollback(c);
+            throw new ServletException(e);
+        } finally {
+            Db.close(c);
         }
         Web.redirect(req, resp, back);
     }

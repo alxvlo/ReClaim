@@ -163,6 +163,14 @@ $svcFiles = @(Get-ChildItem (Join-Path $root "src\java\asia\uap\reclaim\service"
 $hits = $java | Select-String -Pattern '\b(ReportService|ClaimService|AccountService)\b'
 Check "P1 service holds only SmartMatchService.java, and no source mentions ReportService, ClaimService or AccountService" `
     (($svcFiles -join ",") -eq "SmartMatchService.java" -and -not $hits) "service: $($svcFiles -join ', '); $(HitList $hits)"
+# P5: transactions written out as in the course's bobbit PostThread: no Db.tx helper and no DbException, and every servlet that writes
+# an activity-log row opens the transaction itself (setAutoCommit(false)), commits, and rolls back on failure.
+$hits = $java | Select-String -Pattern '\bDb\.tx\b|\bDbException\b'
+$writers = @($java | Where-Object { $_.DirectoryName -like '*\controller' -and (Select-String -Path $_.FullName -Pattern 'log\.insert\(' -Quiet) })
+$missing = @($writers | Where-Object { -not ((Select-String -Path $_.FullName -Pattern 'setAutoCommit\(false\)' -Quiet) -and
+    (Select-String -Path $_.FullName -Pattern '\.commit\(\)' -Quiet) -and (Select-String -Path $_.FullName -Pattern 'Db\.rollback\(' -Quiet)) })
+Check "P5 no Db.tx or DbException; each of the $($writers.Count) servlets that write a log row calls setAutoCommit(false), commit() and Db.rollback() itself" `
+    (-not $hits -and $writers.Count -ge 6 -and -not $missing) "$(HitList $hits) missing in: $($missing.Name -join ', ')"
 # P4: one baseUrl and one apiKey for both models; the retired keys are gone from the example
 Check "P4 the example config has baseUrl= and apiKey=, and no embed/rank baseUrl or apiKey, rank.jsonMode or eval.live.reserve" `
     (($exLines -match '^baseUrl=') -and ($exLines -match '^apiKey=') -and -not ($exLines -match '^(embed|rank)\.(baseUrl|apiKey)=|^rank\.jsonMode=|^eval\.live\.reserve=')) ""
