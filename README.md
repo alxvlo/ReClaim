@@ -2,7 +2,7 @@
 
 A lost-and-found website for UA&P (IT1311L): students report what they lost or found, claim a found item by describing something only the owner would know, staff check the item at the custody desk and decide the claim, and admins manage accounts and read the activity log. Core flow: **report → search → claim → verify → resolve**. The emerging-technology feature is **AI Smart Match** (suggested matches between lost and found reports) and **Smart Search** (describe an item in your own words), both on Google's Gemini API, called remotely.
 
-JSP and Servlets on Tomcat 9, MySQL, Ant/NetBeans. How the code is organised and how a request flows: `docs/documentation-and-flow.md`. Acceptance criteria: `docs/superpowers/specs/2026-11-08-m2-final-design.md`. Deploying to Escriva and the live demo: `docs/demo-setup.md` and `docs/demo-script.md`. This README replaces `docs/milestone-2.md` and `docs/final.md` (2026-11-29; both are in `docs/archive/`).
+JSP and Servlets on Tomcat 9, MySQL, Ant/NetBeans. How the code is organised and how a request flows: `docs/documentation-and-flow.md`. Acceptance criteria: `docs/superpowers/specs/2026-11-08-m2-final-design.md`. Deploying to Escriva and the live demo: `docs/demo-setup.md` and `docs/demo-script.md`. Putting it on the OpenShift Developer Sandbox (course bonus): `docs/openshift-setup.md`. This README replaces `docs/milestone-2.md` and `docs/final.md` (2026-11-29; both are in `docs/archive/`).
 
 ## Demo accounts
 

@@ -174,6 +174,42 @@ Check "P5 no Db.tx or DbException; each of the $($writers.Count) servlets that w
 # P4: one baseUrl and one apiKey for both models; the retired keys are gone from the example
 Check "P4 the example config has baseUrl= and apiKey=, and no embed/rank baseUrl or apiKey, rank.jsonMode or eval.live.reserve" `
     (($exLines -match '^baseUrl=') -and ($exLines -match '^apiKey=') -and -not ($exLines -match '^(embed|rank)\.(baseUrl|apiKey)=|^rank\.jsonMode=|^eval\.live\.reserve=')) ""
+# OS1 to OS3: the OpenShift deploy (spec 2026-11-30-openshift-deploy-design.md). The WAR is built inside the OpenShift build, never committed.
+$dockerfile = Join-Path $root "Dockerfile"
+$dockerText = if (Test-Path $dockerfile) { Get-Content $dockerfile -Raw } else { "" }
+$wars = @(git -C $root ls-files "*.war")
+Check "OS1 Dockerfile starts from a fully named Tomcat image, compiles the source (javac, release 17); no .war is copied in or tracked" `
+    ($dockerText -match '(?m)^FROM\s+docker\.io/library/tomcat:' -and $dockerText -match 'javac' -and $dockerText -match '--release 17' -and $dockerText -notmatch '(?im)^\s*(COPY|ADD)\b.*\.war' -and -not $wars) "Dockerfile missing or wrong; tracked: $($wars -join ', ')"
+$ctxFile = Join-Path $root "openshift\context.xml"
+$ctxText = if (Test-Path $ctxFile) { Get-Content $ctxFile -Raw } else { "" }
+Check "OS2 openshift/context.xml builds the jdbc/reclaim pool from the DB_* environment variables, in Manila time, with no literal password" `
+    ($ctxText -match 'jdbc/reclaim' -and @("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD" | Where-Object { $ctxText -notmatch ('\$\{' + $_ + '\}') }).Count -eq 0 -and
+     $ctxText -match 'connectionTimeZone=%2B08:00' -and $ctxText -match 'forceConnectionTimeZoneToSession=true' -and $ctxText -notmatch '\$\{db\.' -and $ctxText -notmatch 'password="(?!\$\{)') "missing, still uses db.* properties, no Manila time zone, or a literal password"
+$setenvFile = Join-Path $root "openshift\setenv.sh"
+$setenvText = if (Test-Path $setenvFile) { Get-Content $setenvFile -Raw } else { "" }
+Check "OS3 openshift/setenv.sh stops Tomcat when DB_HOST, DB_USER or DB_PASSWORD is empty" `
+    (@("DB_HOST", "DB_USER", "DB_PASSWORD" | Where-Object { $setenvText -notmatch ('\[ -n "\$' + $_ + '" \]\s*\|\|') }).Count -eq 0) "missing, or a guard line is gone"
+Check "OS6 openshift/setenv.sh keeps the password off the java command line and sets Manila time" `
+    ($setenvText -match 'org\.apache\.tomcat\.util\.digester\.PROPERTY_SOURCE=org\.apache\.tomcat\.util\.digester\.EnvironmentPropertySource' -and
+     $setenvText -match '-Duser\.timezone=Asia/Manila' -and $setenvText -notmatch '-Ddb\.' -and $setenvText -notmatch 'CATALINA_OPTS=.*DB_PASSWORD') "password may reach CATALINA_OPTS (Tomcat logs it), or no time zone"
+# OS4, OS5: the beginner's setup guide
+$osGuide = Join-Path $root "docs\openshift-setup.md"
+$osGuideText = if (Test-Path $osGuide) { Get-Content $osGuide -Raw } else { "" }
+$osVars = "DB_HOST", "DB_USER", "DB_PASSWORD", "DB_PORT", "DB_NAME"
+Check "OS4 docs/openshift-setup.md names every variable setenv.sh reads" `
+    (@($osVars | Where-Object { $osGuideText -notmatch $_ }).Count -eq 0 -and $osGuideText -ne "") "guide missing, or lacks: $(($osVars | Where-Object { $osGuideText -notmatch $_ }) -join ', ')"
+Check "OS5 docs/openshift-setup.md has a heading about the 30-day limit" `
+    ($osGuideText -match '(?im)^#+ .*(expire|30 days)') "no heading mentioning expire or 30 days"
+Check "OS7 docs/openshift-setup.md makes the route https in Step E and says what to do if it starts with http://" `
+    ($osGuideText -match 'Secure [Rr]oute' -and $osGuideText -match '(?i)edge' -and $osGuideText -match 'starts with `http://`') "route may be plain http and the guide would not notice"
+Check "OS8 docs/openshift-setup.md has a before-the-defense check that no circle is at 0 pods" `
+    ($osGuideText -match '(?im)^#+ .*before the defen[sc]e' -and $osGuideText -match '(?i)scale') "no pre-defense check for idled pods"
+Check "OS9 docs/openshift-setup.md covers a private repo: a read-only GitHub token as a Source Secret, and the branch to build" `
+    ($osGuideText -match 'Source Secret' -and $osGuideText -match '(?i)fine-grained' -and $osGuideText -match 'feat/openshift-deploy' -and $osGuideText -notmatch '(?i)must be \*\*public\*\*') "the guide still assumes a public repo, or names no branch"
+Check "OS10 the image builds smartmatch.properties from GEMINI_API_KEY and never echoes the key" `
+    ($dockerText -match '(?m)^COPY\s+smartmatch\.properties\.example\s' -and $setenvText -match 'GEMINI_API_KEY' -and $setenvText -match '(?m)\}\s*>\s*"?\$\{?CATALINA_BASE[^\r\n]*smartmatch\.properties"?\s*$' -and $setenvText -notmatch '(?m)echo[^\r\n]*GEMINI_API_KEY') "no GEMINI_API_KEY handling, or the key could be echoed"
+Check "OS11 docs/openshift-setup.md puts the AI key in a secret called reclaim-ai, read as GEMINI_API_KEY" `
+    ($osGuideText -match 'GEMINI_API_KEY' -and $osGuideText -match 'reclaim-ai' -and $osGuideText -notmatch 'mountPath') "the guide still uses the old file-mount way, or does not name GEMINI_API_KEY"
 # E7: the demo data
 $seedFile = Join-Path $root "db\seed-demo.sql"
 $seedText = if (Test-Path $seedFile) { Get-Content $seedFile -Raw } else { "" }
