@@ -174,6 +174,7 @@ Requirements: JDK 17 or newer (21 recommended), Apache Tomcat 9, MySQL 8 or newe
 - **Database (once):** as MySQL root, run `db/setup-local.sql`, `db/schema.sql`, `db/seed.sql` (details in `README.md`).
 - **Tomcat (once):** `pwsh scripts\configure-tomcat.ps1` installs the MySQL driver and the `jdbc/reclaim` pool.
 - **Smart Match (optional):** copy `smartmatch.properties.example` to `<tomcat>\conf\smartmatch.properties` and put the key in `apiKey`. Without it, everything except Smart Match works.
+- **OpenShift (bonus):** `Dockerfile` builds the site from source on Tomcat 9; `openshift/context.xml` defines the `jdbc/reclaim` pool from the `DB_*` environment variables, and `openshift/setenv.sh` checks that they are set and lets Tomcat read them (the password never goes on the Java command line, where Tomcat would log it). None of it is used when running locally. Steps: `docs/openshift-setup.md`.
 - **NetBeans:** right-click → Run. The app opens at `http://localhost:8080/ReClaim/`.
 - **Command line:** `ant clean dist` builds `dist\ReClaim.war`; copy it to `<tomcat>\webapps\`.
 - **Check:** with the app and MySQL running, `pwsh scripts\smoke-m2.ps1` runs the acceptance checks (`-FilesOnly` for the source-tree checks alone). `pwsh scripts\selftest-smartmatch.ps1` tests the Smart Match pipeline against a fake AI server, with no Tomcat or MySQL.
