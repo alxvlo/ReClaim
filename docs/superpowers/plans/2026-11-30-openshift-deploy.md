@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-openshift-deploy-design.md` (acceptance checks 1 to 11 are numbered there; this plan uses the same numbers).
 
-> **Amended 2026-11-30, after the final review.** The `db.*` system properties and the "password may only use letters, digits, `_` and `-`" rule below were replaced: the pool now reads the `DB_*` environment variables directly (Tomcat's `EnvironmentPropertySource`), because the review found that Tomcat prints Java options, including `-Ddb.password=...`, in its log. The spec's Design section is the current description; this plan is kept as the record of what was first built. Smoke checks OS6 to OS8 and the stricter OS1 to OS3 were added in the same pass.
+> **Amended 2026-11-30, after the final review.** The `db.*` system properties and the "password may only use letters, digits, `_` and `-`" rule below were replaced: the pool now reads the `DB_*` environment variables directly (Tomcat's `EnvironmentPropertySource`), because the review found that Tomcat prints Java options, including `-Ddb.password=...`, in its log. The spec's Design section is the current description; this plan is kept as the record of what was first built. Smoke checks OS6 to OS8 and the stricter OS1 to OS3 were added in the same pass. Later the same day OS9 was added (private repo: a read-only GitHub token as a Source Secret, on branch `feat/openshift-deploy`), and `docs/openshift-setup.md` was rewritten as a single A-to-H checklist, so the guide's old Steps 0 to 7 are now Steps A to H.
 
 ## Global Constraints
 

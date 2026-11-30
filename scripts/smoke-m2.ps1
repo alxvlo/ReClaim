@@ -200,7 +200,7 @@ Check "OS4 docs/openshift-setup.md names every variable setenv.sh reads" `
     (@($osVars | Where-Object { $osGuideText -notmatch $_ }).Count -eq 0 -and $osGuideText -ne "") "guide missing, or lacks: $(($osVars | Where-Object { $osGuideText -notmatch $_ }) -join ', ')"
 Check "OS5 docs/openshift-setup.md has a heading about the 30-day limit" `
     ($osGuideText -match '(?im)^#+ .*(expire|30 days)') "no heading mentioning expire or 30 days"
-Check "OS7 docs/openshift-setup.md makes the route https in Step 4 and says what to do if it starts with http://" `
+Check "OS7 docs/openshift-setup.md makes the route https in Step E and says what to do if it starts with http://" `
     ($osGuideText -match 'Secure [Rr]oute' -and $osGuideText -match '(?i)edge' -and $osGuideText -match 'starts with `http://`') "route may be plain http and the guide would not notice"
 Check "OS8 docs/openshift-setup.md has a before-the-defense check that no circle is at 0 pods" `
     ($osGuideText -match '(?im)^#+ .*before the defen[sc]e' -and $osGuideText -match '(?i)scale') "no pre-defense check for idled pods"

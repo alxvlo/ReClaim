@@ -1,28 +1,30 @@
 # ReClaim: Put It on the OpenShift Developer Sandbox
 
-Written 2026-11-30. This is the course bonus: ReClaim running on a public `https://` address on Red Hat's free OpenShift Developer Sandbox. The design is in `docs/superpowers/specs/2026-11-30-openshift-deploy-design.md`.
+Written 2026-11-30 as a single A-to-H checklist, and corrected the same day after the steps were followed on a real Sandbox. This is the course bonus: ReClaim running on a public `https://` address on Red Hat's free OpenShift Developer Sandbox. The design is in `docs/superpowers/specs/2026-11-30-openshift-deploy-design.md`.
 
-**Nothing in this guide has been run on a real Sandbox yet.** The image was built and run on the laptop with Docker, against a MySQL 8 container, the way OpenShift runs it (a random non-root user): the three demo logins worked with an awkward database password, a write was stored in Manila time, a wrong password gave the 503 page, and the password never showed up in the log. That MySQL was the standard `mysql:8.0` image, not Red Hat's template image, so the pod's own variable names (Step 3) are still a guess. The OpenShift console steps are written from Red Hat's documentation and memory. Steps that rely on a guess are marked *(unverified)*. When one turns out wrong, fix it here.
+**What has been tried.** On 2026-11-30 Steps B to G were followed on a real Sandbox (the console says "Red Hat OpenShift Service on AWS", OpenShift 4.22), and the screens below are what it really looked like. The site came up and these checks passed from a laptop: the login page over https, plain `http://` redirecting to `https://`, the three demo logins, a student getting 403 on `/staff/claims`, the sample reports on the board, a `Secure` session cookie, and a pod log with no password in it. Not yet tried on the Sandbox: filing a report, deleting the pods to see the data survive, and the Manila-time check (Step G, checks 3, 4, 5 and 8). Steps that rely on a guess are marked *(unverified)*. When one turns out wrong, fix it here.
+
+**How to read it.** Do the steps in order, A to G (H is optional). Each step ends with **You should see**. If you don't see it, go to "When something goes wrong" at the bottom, or copy the exact words on the screen when you ask for help. The console is slow: a page can show grey bars or a spinner for 5 to 10 seconds. Wait before clicking again.
 
 At the end you'll have:
 
 - a public `https://...` address that shows the ReClaim login page;
-- a real MySQL database behind it, with the three demo accounts;
-- the AI (Smart Match) switched off, unless you do the optional Step 7.
+- a real MySQL database behind it, with the three demo accounts and four sample reports;
+- the AI (Smart Match) switched off, unless you do the optional Step H.
 
 ---
 
-## How it fits together (the 30-second version)
+## How it fits together (one minute)
 
 OpenShift runs programs in **containers**, small sealed boxes. Three things matter here:
 
 | Piece | What it is | In this project |
 | :-- | :-- | :-- |
-| **Dockerfile** | A recipe: "start from Tomcat, add the MySQL driver, compile ReClaim, copy the settings". | `Dockerfile` in the repo. OpenShift reads it and builds the app itself. You never install Docker. |
+| **Dockerfile** | A recipe: "start from Tomcat, add the MySQL driver, compile ReClaim, copy the settings". | `Dockerfile` in the repo. OpenShift reads it and builds the app on its own servers, so **you don't need Docker for any step below**. |
 | **Secret** | A place OpenShift keeps passwords, so they are not in the code. | The database password lives in the secret OpenShift makes for MySQL. The app reads it as `DB_PASSWORD`. |
 | **Route** | The public address of the app. | OpenShift gives you an `https://...` address. |
 
-The settings the app needs from OpenShift:
+The settings the app needs from OpenShift (you set them in Step F):
 
 | Variable | Needed? | Meaning | Where it comes from |
 | :-- | :-- | :-- | :-- |
@@ -32,9 +34,22 @@ The settings the app needs from OpenShift:
 | `DB_NAME` | no (default `reclaim`) | Database name | the MySQL secret, key `database-name` |
 | `DB_PORT` | no (default `3306`) | Database port | leave it out |
 
-If `DB_HOST`, `DB_USER` or `DB_PASSWORD` is missing, the app stops at start-up and the log says which one. That is on purpose: it's easier to read than a half-working site.
+If `DB_HOST`, `DB_USER` or `DB_PASSWORD` is missing, the app stops at start-up and its log says which one (seen for real: `ReClaim: DB_HOST is not set (see docs/openshift-setup.md)`). That is on purpose: it's easier to read than a half-working site.
 
 The password is also kept out of the log on purpose. Tomcat prints its Java options when it starts, and anyone in the project can read the log, so the settings go through the environment and not through Java options. The app and the database use Manila time (`-Duser.timezone` in `openshift/setenv.sh`, `connectionTimeZone` in `openshift/context.xml`; the database half is *(unverified)* on a real MySQL pod).
+
+---
+
+## What the console looks like (read this once)
+
+This is the newer console. It has **no Developer view and no "+Add" page**. Where things are:
+
+- **Left menu** (under a box called **Core platform**): Home, Favorites, **Ecosystem**, **Workloads**, Virtualization, Migration, Serverless, Networking, Storage, **Builds**, Pipelines, Observe, User Management, Administration. Click a name to open its sub-menu.
+- **Ecosystem** has **Software Catalog**, Installed Operators and Helm. **Workloads** has **Topology**, Pods, **Deployments**, **DeploymentConfigs**, StatefulSets, **Secrets**, ConfigMaps and more.
+- **Top bar**, right side: an apps grid, a **+** button called **Quick create** (menu: Import YAML, **Import from Git**, Container images), a `>_` command-line terminal, a `?` help menu, and your user name.
+- Under the top bar, a **Project:** box. Yours is named after your user, ending in `-dev` (for example `yourname-dev`). Keep it selected.
+
+Use these exact paths in the steps below.
 
 ---
 
@@ -43,25 +58,29 @@ The password is also kept out of the log on purpose. Tomcat prints its Java opti
 ### What you need
 
 - A Red Hat account (free). Sign-up asks for a **phone number to verify**. No credit card is needed.
-- The project on GitHub. The repo is **private**, so OpenShift needs a read-only GitHub token to download it (Step 0).
-- About 45 minutes the first time.
+- The project on GitHub. Step A says whether OpenShift can read it as it is or needs a token.
+- About 45 minutes the first time. Two browser tabs: GitHub and OpenShift.
 
 ### The 30-day clock
 
-The Sandbox **lasts 30 days from the day you start it**, then it is deleted (see "When the Sandbox expires" below). Started on 2026-11-30, it ends around 2026-12-30. If the defense is later than that, start it later.
+The Sandbox **lasts 30 days from the day you start it**, then it is deleted (see "When the Sandbox expires" below). The Sandbox page shows "Your free trial expires in 30 days". Started on 2026-11-30, it ends around 2026-12-30. If the defense is later than that, start it later.
 
 ### Two facts about the Sandbox
 
-- Red Hat says pods are **deleted automatically after running 12 hours in a row**, and adds "you simply need to start a new pod". So the app and the database may be switched off when you come back. Do the check in "Before the defense" below. A database on **temporary storage** would lose its data each time that happens, which is why Step 2 asks for the persistent one.
+- Red Hat says pods are **deleted automatically after running 12 hours in a row**, and adds "you simply need to start a new pod". So the app and the database may be switched off when you come back. Do the check in "Before the defense" below. A database on **temporary storage** would lose its data each time that happens, which is why Step C uses the persistent one.
 - The Sandbox has limits on memory and storage. The console shows them.
 
 ---
 
-## Step 0. Get the files onto GitHub, and make a read-only token [owner]
+## Step A. Can OpenShift read your repo? (5 min)
 
-OpenShift builds from GitHub, so GitHub must have `Dockerfile` and the `openshift/` folder. They are on the branch **`feat/openshift-deploy`** (pushed 2026-11-30). Open the repo on GitHub, switch to that branch, and check that `Dockerfile` is there. Once the branch is merged into `main`, use `main` in Step 4.
+The OpenShift files are on the branch **`feat/openshift-deploy`** (pushed 2026-11-30). Open the repo on GitHub, switch to that branch, and check that `Dockerfile` is there. Once the branch is merged into `main`, use `main` in Step E.
 
-The repo is private, so OpenShift can't download it without permission. Give it a token that can only read this one repo:
+Then check whether the repo is public: open its address in a private browser window. If you can see the files without logging in, it is **public**, and OpenShift can download it with no token. **Skip A2 and leave the Source Secret empty in Step E.** (On 2026-11-30 the repo was public, and the build worked this way.)
+
+### A2. Only if the repo is private: make a read-only token
+
+A private repo can't be downloaded without permission. Give OpenShift a token that can only read this one repo:
 
 1. On GitHub, click your picture (top right), **Settings**, then **Developer settings** (bottom of the left menu), **Personal access tokens**, **Fine-grained tokens**, **Generate new token**. *(unverified: the menu names)*
 2. Token name `openshift-reclaim`. Expiration **30 days**.
@@ -69,117 +88,147 @@ The repo is private, so OpenShift can't download it without permission. Give it 
 4. Under **Repository permissions**, set **Contents** to **Read-only**. Leave the rest alone.
 5. Click **Generate token** and copy it. GitHub shows it only once.
 
-Keep the token to yourself: paste it only into OpenShift in Step 4, never into chat, a document or a commit. Delete the token on GitHub after grading.
+Keep the token to yourself: paste it only into OpenShift in Step E, never into chat, a document or a commit. Delete the token on GitHub after grading.
+
+**You should see:** `Dockerfile` on the `feat/openshift-deploy` branch, and (private repo only) a long token on screen, copied.
 
 ---
 
-## Step 1. Start the Sandbox
+## Step B. Start the Sandbox (10 min)
 
-1. Go to `https://developers.redhat.com/developer-sandbox` and choose to start it.
-2. Log in with your Red Hat account and finish the phone check.
-3. Open the console when it offers. You'll land on a web page with a menu on the left. Switch to the **Developer** view (top-left) if it isn't already. *(unverified: menu names may differ)*
+1. Go to `https://developers.redhat.com/developer-sandbox` and click **Start your sandbox for free**.
+2. Log in with your Red Hat account (or create one) and enter the code sent to your phone.
+3. You land on `sandbox.redhat.com`: "Welcome, <your name>", "Your free trial expires in 30 days", and a **Catalog** of cards (OpenShift, Dev Spaces, Ansible Automation Platform, OpenShift Virtualization, and more).
+4. On the **OpenShift** card, click **Try it**. The console opens in a **new browser tab**.
 
-Everything below happens in this one web page.
+**You should see:** a page titled with your project name (for example `yourname-dev`), the word **Active** beside it, and a "Getting started resources" box. Everything below happens in this tab.
 
 ---
 
-## Step 2. Add MySQL
+## Step C. Add MySQL (5 min)
 
-1. Choose **+Add**, then **Database** (or **Developer Catalog**, then search `MySQL`).
-2. Look at the MySQL entries. **Choose `MySQL (Persistent)`.** If you only see `MySQL (Ephemeral)`, read "If the database is temporary" in the problems section before going on.
-3. Click **Instantiate Template** and fill in:
+1. In the left menu click **Ecosystem**, then **Software Catalog**.
+2. In the box "Filter by keyword" type `mysql`.
+3. Click the card named **MySQL** ("MySQL database service, with persistent storage"). **Not** "MySQL (Ephemeral)": that one loses its data when its pod is replaced.
+4. A panel opens on the right. Click **Instantiate Template**.
+5. Fill in the form. Leave everything not listed as it is:
 
 | Field | Value |
 | :-- | :-- |
 | Database Service Name | `mysql` |
-| MySQL Database Name | `reclaim` |
-| MySQL Connection Username / Password | leave the generated values (letters and digits only) |
-| Version of MySQL Image | any `8.x` |
+| MySQL Connection Username / Password / root user Password | leave empty (they are generated) |
+| MySQL Database Name | change `sampledb` to `reclaim` |
+| Volume Capacity | `1Gi` (the default) |
+| Version of MySQL Image | `8.0-el8` (the default) |
 
-4. Click **Create**. In **Topology**, wait until the `mysql` circle has a dark blue ring (the pod is running).
+6. Click **Create**.
+
+**You should see:** the **Topology** page (Workloads, Topology) with a circle showing the MySQL dolphin and a label `DC mysql`. ("DC" means DeploymentConfig; the banner about DeploymentConfigs being deprecated is harmless.) Click the circle. The panel on the right shows **Resources**, **Pods**, and a pod named like `mysql-1-xxxxx` with the status **Running**.
 
 ---
 
-## Step 3. Create the tables [owner]
+## Step D. Create the tables (5 min)
 
-1. In **Topology**, click the `mysql` circle, then its pod (under **Pods**), then the **Terminal** tab.
-2. Start the MySQL client. The pod already knows the user, password and database name *(unverified: the variable names come from Red Hat's MySQL image)*:
+1. In that panel, click the pod name (`mysql-1-xxxxx`). Open its **Terminal** tab. You should get a prompt like `sh-4.4$`.
+2. Click inside the black area once, so it has focus.
+3. Load the tables. Type the first line below, then paste the **whole contents of `db/schema.sql`** from your laptop (open the file, select all, copy), then type `EOF` on its own line and press Enter:
 
    ```sh
-   mysql -h 127.0.0.1 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"
+   mysql -h 127.0.0.1 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" <<'EOF'
    ```
 
-3. On your laptop, open `db/schema.sql`, copy everything, and paste it into the terminal. Press Enter. Do the same with `db/seed.sql`. (It adds the three demo accounts, password `password123`.)
-4. Check: type `SHOW TABLES;` and Enter. You should see `activity_logs`, `claims`, `item_reports`, `match_suggestions` and `users`. Then type `exit`.
+   The terminal may look messy while the text goes in. That is only how it draws fast input. The pod already knows `MYSQL_USER`, `MYSQL_PASSWORD` and `MYSQL_DATABASE` (checked on the real pod).
+4. Do the same with **`db/seed.sql`** (the three demo accounts, password `password123`, and four sample reports).
+5. Check:
+
+   ```sh
+   mysql -h 127.0.0.1 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SHOW TABLES; SELECT email FROM users;"
+   ```
+
+**You should see:** a warning line "Using a password on the command line interface can be insecure" (normal), then five tables (`activity_logs`, `claims`, `item_reports`, `match_suggestions`, `users`) and three emails (`student@`, `staff@`, `admin@reclaim.test`). If an `ERROR` line appears instead, the paste was cut off; run the check again to see what's missing and paste the missing file again.
 
 Skip `db/seed-demo.sql`. Its 120 reports come without the AI's numbers, so Smart Search can't find them. For the demo, file a report or two yourself.
 
 ---
 
-## Step 4. Add the app
+## Step E. Add the app (10 min)
 
-1. **+Add**, then **Import from Git**.
-2. Fill in:
+1. Click the **+** (**Quick create**) button in the top bar, then **Import from Git**.
+2. Fill in the form. The page grows as you go:
 
 | Field | Value |
 | :-- | :-- |
-| Git Repo URL | your repo address, for example `https://github.com/alxvlo/ReClaim.git` |
-| Git reference (the branch) | `feat/openshift-deploy` (use `main` once the branch is merged) |
-| Source Secret (click **Show advanced Git options**) | **Create new Secret**: name `github-token`, authentication type **Basic Authentication**, username = your GitHub username, password = the token from Step 0 *(unverified: the labels)* |
-| Import Strategy | **Dockerfile** (the console should detect it; if not, pick it) |
-| Name | `reclaim` |
-| Resource type | **Deployment** |
-| Target port | `8080` |
-| Create a route | ticked |
-| Secure Route (under Advanced options, Routing) | ticked; TLS termination **Edge**; insecure traffic **Redirect** *(unverified: the labels)* |
+| Git Repo URL | your repo address, for example `https://github.com/yourname/ReClaim.git`. A green **Validated** appears. |
+| Show advanced Git options, then **Git reference** | `feat/openshift-deploy` (use `main` once the branch is merged) |
+| Source Secret (same advanced box) | leave empty for a public repo. For a private repo: **Create new Secret**, name `github-token`, authentication type **Basic Authentication**, username = your GitHub username, password = the token from A2 *(unverified: the labels)* |
+| Import Strategy | the console picks **Builder Image** and says "Unable to detect the Builder Image". Click **Edit Import Strategy** and choose the **Dockerfile** card. |
+| Dockerfile path | type `Dockerfile`. A green **Validated** appears. |
+| Application name and Name | both `reclaim` (the form fills in a name like `re-claim-git`; change both) |
+| Build option | `BuildConfig` (leave) |
+| Resource type | the default is **Serverless Deployment**. Change it to **Deployment**. (Serverless scales the app to 0 when idle.) |
+| Target port | `8080` (filled in from the Dockerfile) |
+| Create a route | ticked (leave) |
+| Show advanced Routing options | **Secure Route** is already ticked, TLS termination **Edge**, insecure traffic **Redirect**. Leave them. |
 
-3. Click **Create**. OpenShift now builds the app. This takes a few minutes. Watch it under **Builds**, then **Logs**.
-4. When the build finishes the app starts, **and stops with an error**. That's expected: it doesn't know the database yet. Step 5 fixes it.
+3. Click **Create** (it stays grey until the Dockerfile path is valid).
+
+**You should see:** a green toast "Resource added: Deployment created successfully" with the **public address** of the app (it looks like `https://reclaim-<project>.apps.<cluster>.openshiftapps.com`; write it down), and then the **Topology** page. The build runs in the background. In the left menu open **Builds**, then **Builds**: a build `reclaim-1` goes to **Complete**, in about a minute (51 seconds on 2026-11-30). The app then starts **and stops with an error**. That's expected: it doesn't know the database yet. Open its pod's **Logs** tab; they say `ReClaim: DB_HOST is not set`. Step F fixes it.
 
 ---
 
-## Step 5. Tell the app where the database is
+## Step F. Tell the app where the database is (10 min)
 
-1. In **Topology**, click the `reclaim` circle, then **Actions**, then **Edit Deployment** (or open the deployment and choose its **Environment** tab). *(unverified)*
-2. Add these four variables:
+**First, a trap.** While the app keeps crashing, the console refreshes the form below by itself and **wipes what you typed**. So stop the crashing first:
+
+1. **Scale the app to 0.** Workloads, **Deployments**, click `reclaim`. On the **Details** tab choose **Actions**, then **Edit Pod count**, press **−** until it says `0`, and **Save**.
+2. **Set the variables.** Open the **Environment** tab. Under **Single values (env)** add four rows:
+   - First row: Name `DB_HOST`, Value `mysql`.
+   - Click **Add from ConfigMap or Secret**. In the new row type the Name `DB_NAME`. Click **Select a resource**, type `mysql` in its search box, and pick the secret called exactly `mysql` (**not** `mysql-persistent-parameters-...`). Click **Select a key** and pick `database-name`.
+   - Repeat with Name `DB_USER`, key `database-user`.
+   - Repeat with Name `DB_PASSWORD`, key `database-password`.
 
 | Name | Value |
 | :-- | :-- |
 | `DB_HOST` | type `mysql` |
-| `DB_NAME` | from the `mysql` secret, key `database-name` |
-| `DB_USER` | from the `mysql` secret, key `database-user` |
-| `DB_PASSWORD` | from the `mysql` secret, key `database-password` |
+| `DB_NAME` | secret `mysql`, key `database-name` |
+| `DB_USER` | secret `mysql`, key `database-user` |
+| `DB_PASSWORD` | secret `mysql`, key `database-password` |
 
-   Use **Add from ConfigMap or Secret** for the last three, so the password is never typed anywhere you can see it.
-3. Save. OpenShift restarts the app by itself.
+   The keys in the list are `database-name`, `database-password`, `database-root-password` and `database-user`. Use the **Add from ConfigMap or Secret** link for the last three, so the password is never typed anywhere you can see it. Scroll down and click **Save**: a green bar says "Successfully updated the environment variables."
+3. **Scale the app back to 1.** Back on the **Details** tab, click the small up arrow beside the grey **Scaled to 0** ring.
 
----
-
-## Step 6. Make it public and check it works
-
-1. In **Topology**, click the `reclaim` circle. The **Routes** box shows the address. If it starts with `http://`, the route isn't secure. Open **Networking**, **Routes**, `reclaim`, **Actions**, **Edit Route**, tick **Secure Route**, choose TLS termination **Edge** and insecure traffic **Redirect**, and save. If there is no route at all, create one with the same settings (**Create Route**, pointing at the `reclaim` service). *(unverified)*
-2. Open the address. Check:
-
-| # | Check | You should see |
-| :-- | :-- | :-- |
-| 1 | The address starts with `https://` | the ReClaim login page |
-| 2 | Log in as `student@reclaim.test` (password `password123`), then `staff@reclaim.test`, then `admin@reclaim.test` | each role's own pages. As the student, opening `/staff/claims` gives "403". |
-| 3 | As the student, file a report | it appears on the board |
-| 4 | In **Topology**, open the `reclaim` pod and **Delete** it. Wait for the new one. Reload. | your report is still there |
-| 5 | The same with the `mysql` pod | your report is still there (only if you chose the persistent database) |
-| 6 | After logging in, look at the address bar | still `https://` |
-| 7 | No AI key set: open any item page | no "Possible matches" panel, and nothing is broken |
-| 8 | Look at the time on the report you filed in check 3 (and in the admin's activity log) | Manila time, not 8 hours behind *(unverified)* |
+**You should see:** the ring turns solid blue and says `1 Pod`. On the **Pods** tab the pod is **Running**, `1/1`, with 0 restarts. Its **Logs** tab shows about 44 lines ending with "Server startup in ... milliseconds", and **no password and no errors**.
 
 ---
 
-## Step 7. Turn on Smart Match (optional)
+## Step G. Open it and check it works (5 min)
+
+The address is in the toast from Step E, and in **Topology**: click the `reclaim` circle and look in the **Routes** box. If the address starts with `http://`, the route isn't secure. Open **Networking**, **Routes**, `reclaim`, **Actions**, **Edit Route**, tick **Secure Route**, choose TLS termination **Edge** and insecure traffic **Redirect**, and save. *(unverified: the route came out secure by default, so this was not needed)*
+
+Open the address and check:
+
+| # | Check | You should see | Tried on the Sandbox? |
+| :-- | :-- | :-- | :-- |
+| 1 | The address starts with `https://` | the ReClaim login page ("Log in") | yes, 2026-11-30 |
+| 2 | Log in as `student@reclaim.test` (password `password123`), then `staff@reclaim.test`, then `admin@reclaim.test` | each role's own pages. As the student, opening `/staff/claims` gives "403". | yes: all three log in, student gets 403 |
+| 3 | As the student, file a report | it appears on the board | not yet |
+| 4 | Workloads, Pods: open the `reclaim` pod, **Actions**, **Delete Pod**. Wait for the new one. Reload. | your report is still there | not yet |
+| 5 | The same with the `mysql` pod | your report is still there (the persistent database keeps it) | not yet |
+| 6 | After logging in, look at the address bar; also open the `http://` address | still `https://`; the `http://` address jumps to `https://` | yes |
+| 7 | No AI key set: open any item page | no "Possible matches" panel, and nothing is broken | board checked, item page not yet |
+| 8 | Look at the time on the report you filed in check 3 (and in the admin's activity log) | Manila time, not 8 hours behind *(unverified)* | not yet |
+
+Write down the address. That is what you give the panel.
+
+---
+
+## Step H. Turn on Smart Match (optional)
 
 Skip this unless you want the AI on the Sandbox.
 
 1. Get a **new** Gemini key from Google AI Studio, only for this site. Revoke it after grading. (Same idea as the Escriva key in `docs/demo-setup.md`: don't reuse your laptop key.)
-2. Create a secret: **Workloads**, **Secrets**, **Create**, **Key/value secret**. Name it `reclaim-ai`. Key `smartmatch.properties`. Value: the contents of `smartmatch.properties.example` with your key in `apiKey`.
-3. Mount it where the app looks for it: edit the `reclaim` deployment's YAML and add *(unverified)*:
+2. Create a secret: Workloads, **Secrets**, **Create**, **Key/value secret**. Name it `reclaim-ai`. Key `smartmatch.properties`. Value: the contents of `smartmatch.properties.example` with your key in `apiKey`. *(unverified)*
+3. Mount it where the app looks for it: open the `reclaim` deployment's **YAML** tab and add *(unverified)*:
 
    ```yaml
    # under spec.template.spec.containers[0]:
@@ -202,48 +251,66 @@ Skip this unless you want the AI on the Sandbox.
 
 Do this 30 minutes before. The Sandbox can switch pods off (see "Two facts about the Sandbox"), and a switched-off app shows "Application is not available".
 
-1. Open **Topology**. Both circles (`mysql` and `reclaim`) should have a dark blue ring.
-2. If a circle has no ring, or says 0 pods, scale it up: click it, open the **Details** tab, and press the up arrow beside the pod count. Start `mysql` first, wait for its ring to turn dark blue, then do `reclaim`. *(unverified)*
+1. Open Workloads, **Topology**. Both circles (`mysql` and `reclaim`) should have a solid blue ring.
+2. If a circle has no ring, or says 0 pods, scale it up: click it, open its **Details** tab, and press the up arrow beside the pod count. Start `mysql` first, wait for its ring to turn blue, then do `reclaim`. *(unverified for the idle case; the arrow itself worked in Step F)*
 3. Open the public address, log in as the student and open the board. If the "Unavailable" page shows, wait a minute and reload: the database may still be starting.
-4. If the database was temporary and is empty, repeat Step 3.
+4. If the database was temporary and is empty, repeat Step D.
 
 ---
 
 ## When something goes wrong
 
+### I can't find "+Add" or the Developer view
+
+They are gone in this console. Use the **+** (**Quick create**) button in the top bar, and the left-menu paths in "What the console looks like".
+
+### Create is greyed out in Import from Git
+
+The Import Strategy is still **Builder Image**. Click **Edit Import Strategy**, choose **Dockerfile**, and type `Dockerfile` as the Dockerfile path.
+
 ### The build fails
 
-Open **Builds**, the failed build, **Logs**. Two likely causes:
+Open **Builds**, **Builds**, the failed build, **Logs**. Three likely causes:
 
+- *It can't download the code* (the log mentions authentication, "could not read Username", or "not found"). For a private repo, check the Source Secret from Step E: the token must be unexpired, limited to `ReClaim` with **Contents: Read-only**, and pasted as the password. Check that the branch name is exactly `feat/openshift-deploy`.
 - *It can't download the base image* (a pull limit on Docker Hub, which many students share). Wait ten minutes and start the build again. If it keeps failing, change the first line of `Dockerfile` to `FROM public.ecr.aws/docker/library/tomcat:9.0-jdk17-temurin` (a copy of the same image) and push *(unverified)*.
 - *A Java error.* Run `ant clean dist` on the laptop. If that fails, fix it there first.
 
+### The Environment form empties itself
+
+The app is crash-looping and the console keeps refreshing the form. Scale the app to 0 first, as in Step F.
+
 ### The app keeps restarting
 
-Open the pod's **Logs**. If they say `DB_HOST is not set` (or `DB_USER`, `DB_PASSWORD`), Step 5 is missing a variable. 
+Open the pod's **Logs**. If they say `DB_HOST is not set` (or `DB_USER`, `DB_PASSWORD`), Step F is missing a variable.
+
 ### The site shows "Unavailable" (the 503 page)
 
 The app is running but can't use the database. Check that the `mysql` pod is running, that `DB_HOST` is exactly `mysql`, and that you didn't change the password in MySQL after creating the secret.
 
+### The address says "Application is not available"
+
+Either a pod is switched off (do "Before the defense"), or the address starts with `http://` while the route is https-only, or the other way round. Check the route as in Step G.
+
 ### I can't log in
 
-The tables are empty. Repeat Step 3.
+The tables are empty. Repeat Step D.
 
 ### If the database is temporary
 
-If the catalog only offers `MySQL (Ephemeral)`, its data is erased every time its pod is replaced, at least every 12 hours. The site still comes back, but with no accounts. Whenever that happens, repeat Step 3 (about 5 minutes). Do it again right before the defense, and say so honestly if a panelist asks.
+If you chose **MySQL (Ephemeral)** in Step C, its data is erased every time its pod is replaced, at least every 12 hours. The site still comes back, but with no accounts. Whenever that happens, repeat Step D (about 5 minutes). Do it again right before the defense, and say so honestly if a panelist asks.
 
 ---
 
 ## When the Sandbox expires (day 30)
 
-Red Hat deletes the whole Sandbox after 30 days: the app, the database and everything in them. Nothing is lost that you can't rebuild: the code is on GitHub and the demo accounts come from `db/seed.sql`. Reports filed on the Sandbox are lost. To start again, start a new Sandbox (Step 1) and repeat Steps 2 to 6. It takes about 30 minutes the second time. The Red Hat FAQ says the team may extend a Sandbox on request: `devsandbox@redhat.com`.
+Red Hat deletes the whole Sandbox after 30 days: the app, the database and everything in them. Nothing is lost that you can't rebuild: the code is on GitHub and the demo accounts come from `db/seed.sql`. Reports filed on the Sandbox are lost. To start again, start a new Sandbox (Step B) and repeat Steps C to G. It takes about 30 minutes the second time. Make a new GitHub token too if the repo is private and the old token has expired (A2). The Red Hat FAQ says the team may extend a Sandbox on request: `devsandbox@redhat.com`.
 
 ---
 
 ## Things to say out loud at the defense
 
-- "A Dockerfile is the recipe. OpenShift builds our code from GitHub using it. We never installed Docker."
-- "The database password is in an OpenShift Secret, not in the code or the image."
+- "A Dockerfile is the recipe. OpenShift builds our code from GitHub using it. We tested the image on a laptop with Docker first."
+- "The database password is in an OpenShift Secret, not in the code, the image or the log."
 - "It is a free 30-day Sandbox, not production."
 - "The AI is optional. With no key the site works the same, without the match panel."
