@@ -7,11 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 
-/**
- * Offline proof of the failure-handling claims in Section 6.4/6.9. Spins up a fake
- * OpenAI-compatible server on localhost and replays the bad responses real APIs produce.
- * Run: pwsh scriptsselftest-smartmatch.ps1
- */
+/** checks how we handle bad AI responses, using a fake server */
 public final class FailureSelfTest {
     static String mode = "ok";
     static int passed = 0, failed = 0;
@@ -38,7 +34,7 @@ public final class FailureSelfTest {
         srv.start();
         String base = "http://127.0.0.1:" + srv.getAddress().getPort() + "/v1/";
 
-        AiGovernor open = new AiGovernor(0, 1_000_000, 0);   // governance is off here: these checks are about failure handling
+        AiGovernor open = new AiGovernor(0, 1_000_000, 0);   // no limits here
         GeminiClient ai = new GeminiClient(base, "test", "fake", null, "fake", Duration.ofSeconds(1), open);
         MatchService svc = new MatchService(ai);
 

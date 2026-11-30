@@ -6,34 +6,14 @@ import javax.naming.InitialContext;
 import javax.naming.NamingException;
 import javax.sql.DataSource;
 
-/**
- * Connections from the Tomcat connection pool jdbc/reclaim (the course's database-pooling sample; the pool is set up in Tomcat's
- * conf/context.xml by scripts/configure-tomcat.ps1, so no password is in the code).
- *
- * A change is written the way the course's bobbit PostThread does it:
- * <pre>
- * Connection c = null;
- * try {
- *     c = Db.connect();
- *     c.setAutoCommit(false);   // don't save yet: the change and its activity-log row are saved together
- *     ...
- *     c.commit();               // save both
- * } catch (SQLException e) {
- *     Db.rollback(c);           // something failed: undo both
- *     throw new ServletException(e);
- * } finally {
- *     Db.close(c);              // give the connection back to the pool
- * }
- * </pre>
- * A read uses try-with-resources, which closes the connection by itself: {@code try (Connection c = Db.connect()) { ... }}.
- */
+/** gets connections from the tomcat pool */
 public final class Db {
 
     private static volatile DataSource pool;
 
     private Db() {}
 
-    /** A connection from the pool. Close it when done. A missing pool is reported as an SQLException, like a database that is down. */
+    /** gets a connection from the pool */
     public static Connection connect() throws SQLException {
         try {
             if (pool == null) pool = (DataSource) new InitialContext().lookup("java:comp/env/jdbc/reclaim");
@@ -43,7 +23,7 @@ public final class Db {
         }
     }
 
-    /** Undoes everything since setAutoCommit(false). Does nothing when the connection never opened. */
+    /** undoes the changes */
     public static void rollback(Connection c) {
         try {
             if (c != null) c.rollback();
@@ -52,7 +32,7 @@ public final class Db {
         }
     }
 
-    /** Gives the connection back to the pool. Does nothing when it never opened. */
+    /** gives the connection back */
     public static void close(Connection c) {
         try {
             if (c != null) c.close();

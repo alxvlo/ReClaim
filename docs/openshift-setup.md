@@ -4,6 +4,8 @@ Written 2026-11-30 as a single A-to-H checklist, and corrected the same day afte
 
 **What has been tried.** On 2026-11-30 Steps B to G were followed on a real Sandbox (the console says "Red Hat OpenShift Service on AWS", OpenShift 4.22), and the screens below are what it really looked like. The site came up and these checks passed from a laptop: the login page over https, plain `http://` redirecting to `https://`, the three demo logins, a student getting 403 on `/staff/claims`, the sample reports on the board, a `Secure` session cookie, and a pod log with no password in it. Step H (the AI) was followed too: with the key in the secret `reclaim-ai`, the admin Smart Match page said "Smart Match is on", and pressing **Find matches again** on the four sample reports made 7 real Gemini calls, with 4 matches finished, 0 failed and no cool-down. Not yet tried on the Sandbox: filing a report, deleting the pods to see the data survive, and the Manila-time check (Step G, checks 3, 4, 5 and 8). Steps that rely on a guess are marked *(unverified)*. When one turns out wrong, fix it here.
 
+**Changed on 2026-11-30.** The image no longer keeps the WAR's own database pool and driver, and the database lost one column. A Sandbox set up earlier needs the migration in "Updating an existing Sandbox install". Neither change has been tried on the real Sandbox.
+
 **How to read it.** Do the steps in order, A to G (H is optional). Each step ends with **You should see**. If you don't see it, go to "When something goes wrong" at the bottom, or copy the exact words on the screen when you ask for help. The console is slow: a page can show grey bars or a spinner for 5 to 10 seconds. Wait before clicking again.
 
 At the end you'll have:
@@ -165,6 +167,8 @@ Keep the token to yourself: paste it only into OpenShift in Step E, never into c
 
 Skip `db/seed-demo.sql`. Its 120 reports come without the AI's numbers, so Smart Search can't find them. For the demo, file a report or two yourself.
 
+Use `schema.sql` and `seed.sql` here, not `db/install.sql`. The Sandbox's MySQL already has its database and its login, made by OpenShift in Step C, so the app uses those and doesn't need the `reclaim_app` login that `install.sql` creates.
+
 ---
 
 ## Step E. Add the app (10 min)
@@ -248,7 +252,7 @@ Skip this if you don't want the AI on the Sandbox. The site works the same witho
 2. **Make the secret.** In the left menu: Workloads, **Secrets**, **Create**, **Key/value secret**. Secret name `reclaim-ai`. Key `GEMINI_API_KEY`. Value: paste your key. Click **Create**.
 3. **Give the app the key.** Workloads, **Deployments**, `reclaim`, **Environment** tab. Click **Add from ConfigMap or Secret**. Name `GEMINI_API_KEY`, resource `reclaim-ai`, key `GEMINI_API_KEY`. Scroll down and **Save**. The app restarts by itself.
 4. **Check.** Log in as `admin@reclaim.test`, open the **Smart Match** page (address `/admin/smartmatch`). You should see a green box: "Smart Match is on. Embeddings: ... Ranking: ...". (Red or yellow with "no AI key is configured" means step 3 didn't take: check the names.)
-5. **Let the AI read the sample reports.** The four sample reports have no AI numbers yet. Log in as `staff@reclaim.test`, open each report and press **Find matches again**. Wait about 10 seconds per report (the app spaces AI calls 6 seconds apart on purpose, to stay inside the free limit), then reload. Matching reports now show a "Possible matches" panel to their owner, staff and admin.
+5. **Let the AI read the sample reports.** The four sample reports have no AI numbers yet. Log in as `staff@reclaim.test`, open each report and press **Find matches again**. Wait about 10 seconds per report (the app spaces AI calls 6 seconds apart on purpose, to stay inside the free limit), then reload. Matching reports now show a "Possible matches" panel to their owner and staff.
 
 If you set the secret up **after** the app was built from an older branch, start a new build first (Builds, `reclaim`, **Actions**, **Start build**), because the code that reads `GEMINI_API_KEY` is part of the image.
 
@@ -262,6 +266,31 @@ Do this 30 minutes before. The Sandbox can switch pods off (see "Two facts about
 2. If a circle has no ring, or says 0 pods, scale it up: click it, open its **Details** tab, and press the up arrow beside the pod count. Start `mysql` first, wait for its ring to turn blue, then do `reclaim`. *(unverified for the idle case; the arrow itself worked in Step F)*
 3. Open the public address, log in as the student and open the board. If the "Unavailable" page shows, wait a minute and reload: the database may still be starting.
 4. If the database was temporary and is empty, repeat Step D.
+
+---
+
+## Updating an existing Sandbox install
+
+This is only for a Sandbox you set up before 2026-11-30. A new install (Steps A to H) needs none of it: Step D already loads the current `db/schema.sql`. **Not tested on the real Sandbox.**
+
+Two things changed. The `item_reports` table lost one column (`academic_term`) that the new code no longer writes, and the old column has no default, so on an old database every new report would fail. And the `Dockerfile` now deletes the WAR's own `META-INF/context.xml` and MySQL driver jar from the image. The app carries its own pool for an ordinary Tomcat, but here the pool built from the `DB_*` variables must be the only `jdbc/reclaim`.
+
+1. **Back up first.** Open the `mysql` pod's Terminal as in Step D and run:
+
+   ```sh
+   mysqldump -h 127.0.0.1 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" > /tmp/reclaim-backup.sql
+   ```
+
+   The file stays inside the pod and goes when the pod is replaced *(unverified: that the pod has `mysqldump`)*. On a Sandbox holding only demo data you can skip this.
+2. **Run the migration before the new image starts.** In the same Terminal, as in Step D: type the first line below, paste the whole contents of `db/migrate-2026-11-30.sql`, then type `EOF` on its own line.
+
+   ```sh
+   mysql -h 127.0.0.1 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" <<'EOF'
+   ```
+
+   Between this step and step 3 the old app can't file reports, because it still writes the column that's now gone. Do the two close together.
+3. **Start the new build.** Builds, `reclaim`, **Actions**, **Start build**, from a branch that has the 2026-11-30 changes. When it is **Complete** the app should restart on the new image *(unverified: if the old pod keeps running, delete it under Workloads, Pods)*.
+4. **Check.** Log in as `student@reclaim.test` and file a report: it appears on the board. Log in as `admin@reclaim.test`: you land on **Accounts**, and the navbar has only Accounts, Activity log and Smart Match.
 
 ---
 
@@ -293,7 +322,7 @@ Open the pod's **Logs**. If they say `DB_HOST is not set` (or `DB_USER`, `DB_PAS
 
 ### The site shows "Unavailable" (the 503 page)
 
-The app is running but can't use the database. Check that the `mysql` pod is running, that `DB_HOST` is exactly `mysql`, and that you didn't change the password in MySQL after creating the secret.
+The app is running but can't use the database. Open the pod's **Logs**: the app writes a line "ReClaim cannot reach its database" with the reason. Check that the `mysql` pod is running, that `DB_HOST` is exactly `mysql`, and that you didn't change the password in MySQL after creating the secret.
 
 ### The address says "Application is not available"
 

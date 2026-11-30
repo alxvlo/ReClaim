@@ -1,7 +1,6 @@
 package asia.uap.reclaim.controller;
 
 import asia.uap.reclaim.dao.ActivityLogDAO;
-import asia.uap.reclaim.dao.ClaimDAO;
 import asia.uap.reclaim.dao.UserDAO;
 import asia.uap.reclaim.model.RegisterForm;
 import asia.uap.reclaim.model.SessionUser;
@@ -23,18 +22,13 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/**
- * Admin portal: accounts (create, edit, suspend), a read-only claims list and the activity log. AuthFilter keeps /admin/* to ADMIN.
- * Accounts are never deleted. Each change and its activity-log row are saved together (setAutoCommit(false) ... commit), or not at all.
- */
-@WebServlet({"/admin/accounts", "/admin/accounts/new", "/admin/accounts/edit", "/admin/accounts/toggle", "/admin/claims", "/admin/logs"})
+/** Admin pages for accounts and the activity log. */
+@WebServlet({"/admin/accounts", "/admin/accounts/new", "/admin/accounts/edit", "/admin/accounts/toggle", "/admin/logs"})
 public class AdminServlet extends HttpServlet {
 
     private static final List<String> ROLES = List.of("STUDENT", "STAFF", "ADMIN");
     private static final Map<String, String> ACCOUNT_SORTS = Map.of("name", "CONCAT(last_name, ' ', first_name)", "email", "email",
             "role", "role", "status", "is_active", "created", "created_at");
-    private static final Map<String, String> CLAIM_SORTS = Map.of("newest", "cl.claim_id", "item", "r.item_name",
-            "claimant", "claimant_name", "status", "cl.status");
     private static final Map<String, String> LOG_SORTS = Map.of("time", "l.created_at", "actor", "actor", "action", "l.action",
             "entity", "l.entity_type");
     private static final List<String> ACTIONS = List.of("USER_REGISTERED", "USER_CREATED", "USER_UPDATED", "USER_SUSPENDED",
@@ -43,7 +37,6 @@ public class AdminServlet extends HttpServlet {
             "CLAIM_APPROVED", "CLAIM_REJECTED", "CLAIM_AUTO_REJECTED");
 
     private final UserDAO users = new UserDAO();
-    private final ClaimDAO claims = new ClaimDAO();
     private final ActivityLogDAO log = new ActivityLogDAO();
 
     @Override
@@ -69,15 +62,6 @@ public class AdminServlet extends HttpServlet {
                     if (u == null) { resp.sendError(HttpServletResponse.SC_NOT_FOUND); return; }
                     req.setAttribute("account", u);
                     page = "account_form";
-                    break;
-                }
-                case "/admin/claims": {
-                    String q = Web.param(req, "q"), status = Web.param(req, "status");
-                    req.setAttribute("pg", claims.search(c, 0, status, q, TableParams.of(req, CLAIM_SORTS, "newest", false)));
-                    req.setAttribute("base", TableParams.base(req, "q", "status"));
-                    req.setAttribute("q", q);
-                    req.setAttribute("status", status);
-                    page = "admin_claims";
                     break;
                 }
                 case "/admin/logs": {
@@ -119,11 +103,11 @@ public class AdminServlet extends HttpServlet {
         errors.addAll(isNew ? form.validate() : RegisterForm.nameErrors(first, last));
         if (!ROLES.contains(role)) errors.add("Choose a role.");
         if (errors.isEmpty()) {
-            String hash = isNew ? Passwords.hash(form.getPassword()) : null; // slow by design: done before the connection is taken
+            String hash = isNew ? Passwords.hash(form.getPassword()) : null; // hash before connecting
             Connection c = null;
             try {
                 c = Db.connect();
-                c.setAutoCommit(false);   // the account change and its log row are saved together
+                c.setAutoCommit(false);   // save the change and its log together
                 if (isNew) {
                     User u = new User(form.getEmail(), form.getFirstName(), form.getLastName(), hash, role);
                     if (!users.insert(c, u)) throw new RuleException("That email is already registered.");
@@ -150,7 +134,7 @@ public class AdminServlet extends HttpServlet {
                 Db.close(c);
             }
         }
-        // Show the form again with the errors.
+        // show the form again
         req.setAttribute("errors", errors);
         req.setAttribute("roles", ROLES);
         req.setAttribute("form", form);
@@ -164,7 +148,7 @@ public class AdminServlet extends HttpServlet {
         req.getRequestDispatcher("/WEB-INF/pages/account_form.jsp").forward(req, resp);
     }
 
-    /** Suspends an active account or reactivates a suspended one, with its log row. An admin cannot suspend themselves. */
+    /** suspends or reactivates an account */
     private void toggle(HttpServletRequest req, SessionUser me, int id) throws ServletException {
         Connection c = null;
         try {

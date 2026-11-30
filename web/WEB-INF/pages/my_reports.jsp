@@ -16,7 +16,6 @@
                     <th>Type</th>
                     <th><a href="<c:out value='${base}sort=status&dir=${param.sort == "status" && param.dir == "asc" ? "desc" : "asc"}'/>">Status</a></th>
                     <th>Date</th>
-                    <th>Term</th>
                 </tr>
             </thead>
             <tbody>
@@ -26,7 +25,6 @@
                         <td><c:out value="${r.type}"/></td>
                         <td><c:out value="${r.status}"/></td>
                         <td><c:out value="${r.dateDisplay}"/></td>
-                        <td><c:out value="${r.term}"/></td>
                     </tr>
                 </c:forEach>
             </tbody>

@@ -50,15 +50,6 @@
                     <input type="date" class="form-control" id="dateLostFound" name="dateLostFound" max="${today}" value="<c:out value='${empty form.dateLostFound ? today : form.dateLostFound}'/>">
                 </div>
             </div>
-            <div class="mb-3">
-                <label for="term" class="form-label">Academic term</label>
-                <select class="form-select" id="term" name="term">
-                    <c:forEach var="t" items="${form.terms}">
-                        <c:set var="chosen" value="${empty form.term ? defaultTerm : form.term}"/>
-                        <option value="<c:out value='${t}'/>" ${t == chosen ? 'selected' : ''}><c:out value="${t}"/></option>
-                    </c:forEach>
-                </select>
-            </div>
             <button type="submit" class="btn btn-primary">${editId > 0 ? 'Save changes' : 'File report'}</button>
         </form>
     </div>

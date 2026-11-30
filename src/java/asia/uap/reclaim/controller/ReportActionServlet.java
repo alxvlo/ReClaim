@@ -18,7 +18,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** My Reports, plus the remove (soft delete) and flag buttons on the item page. */
+/** My Reports, plus remove and flag. */
 @WebServlet({"/app/reports/mine", "/app/reports/delete", "/app/reports/flag"})
 public class ReportActionServlet extends HttpServlet {
 
@@ -54,11 +54,11 @@ public class ReportActionServlet extends HttpServlet {
         try {
             if (reason.length() < 5 || reason.length() > 255) throw new RuleException("Give a reason of 5 to 255 characters.");
             c = Db.connect();
-            c.setAutoCommit(false);   // the change and its log row are saved together
+            c.setAutoCommit(false);   // save the change and its log together
             ItemReport r = reports.findById(c, id);
             if (r == null || r.isRemoved()) throw new RuleException("Report not found.");
             if (delete) {
-                // Soft delete. The owner may remove an OPEN report; staff and admin may remove any report.
+                // remove the report
                 boolean owner = r.getReporterId() == me.getId() && "OPEN".equals(r.getStatus());
                 if (!owner && me.isStudent()) throw new RuleException("You cannot remove this report.");
                 reports.remove(c, id, reason);

@@ -37,6 +37,27 @@
         </div>
     </div>
 </div>
+<c:if test="${not empty others}">
+    <div class="card mt-3">
+        <div class="card-header">Other claims on this item</div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Claimant</th><th>Filed</th><th>Status</th><th>Their explanation</th><th></th></tr></thead>
+                <tbody>
+                    <c:forEach var="o" items="${others}">
+                        <tr>
+                            <td><c:out value="${o.claimantName}"/></td>
+                            <td><c:out value="${o.createdDisplay}"/></td>
+                            <td><c:out value="${o.status}"/></td>
+                            <td><c:out value="${o.explanation}"/></td>
+                            <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="${ctx}/staff/claims/review?id=${o.id}">Review</a></td>
+                        </tr>
+                    </c:forEach>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</c:if>
 <c:if test="${claim.pending}">
     <form method="post" action="${ctx}/staff/claims/decide" class="card card-body mt-3">
         <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
@@ -47,6 +68,7 @@
             <button type="submit" name="decision" value="approve" class="btn btn-success">Approve</button>
             <button type="submit" name="decision" value="reject" class="btn btn-outline-danger">Reject</button>
         </div>
+        <c:if test="${otherPending > 0}"><p class="form-text mb-0 mt-2">Approving this claim rejects ${otherPending} other pending claim${otherPending == 1 ? '' : 's'}.</p></c:if>
         <c:if test="${not item.verified}"><p class="form-text mb-0 mt-2">Verify the item at the custody desk from the item page before approving.</p></c:if>
     </form>
 </c:if>

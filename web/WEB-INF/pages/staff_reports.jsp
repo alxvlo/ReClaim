@@ -2,8 +2,8 @@
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <c:set var="title" value="Reports"/>
 <%@ include file="../includes/header.jsp" %>
-<h1 class="h3 mb-3">All reports <c:if test="${readOnly}"><span class="badge bg-secondary fs-6">read-only</span></c:if></h1>
-<form method="get" action="${ctx}${readOnly ? '/admin/reports' : '/staff/reports'}" class="row g-2 mb-3">
+<h1 class="h3 mb-3">All reports</h1>
+<form method="get" action="${ctx}/staff/reports" class="row g-2 mb-3">
     <div class="col-md-5"><input type="search" class="form-control" name="q" placeholder="Search name, description or location" value="<c:out value='${q}'/>"></div>
     <div class="col-md-2">
         <select class="form-select" name="type" aria-label="Type">
@@ -51,13 +51,11 @@
                         <td>
                             <c:if test="${r.flagged}">
                                 <c:out value="${r.flagReason}"/>
-                                <c:if test="${not readOnly}">
-                                    <form method="post" action="${ctx}/staff/reports/unflag" class="d-inline">
-                                        <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
-                                        <input type="hidden" name="id" value="${r.id}">
-                                        <button type="submit" class="btn btn-sm btn-outline-dark">Clear</button>
-                                    </form>
-                                </c:if>
+                                <form method="post" action="${ctx}/staff/reports/unflag" class="d-inline">
+                                    <input type="hidden" name="_csrf" value="${sessionScope.csrf}">
+                                    <input type="hidden" name="id" value="${r.id}">
+                                    <button type="submit" class="btn btn-sm btn-outline-dark">Clear</button>
+                                </form>
                             </c:if>
                         </td>
                     </tr>

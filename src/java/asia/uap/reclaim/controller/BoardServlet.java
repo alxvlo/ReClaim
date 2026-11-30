@@ -16,7 +16,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** The board: removed reports never show here, not even to staff (they have their own list). */
+/** The board of OPEN reports. */
 @WebServlet("/app/board")
 public class BoardServlet extends HttpServlet {
 
@@ -29,8 +29,7 @@ public class BoardServlet extends HttpServlet {
         q.q = Web.param(req, "q");
         q.type = ReportType.parse(req.getParameter("type"));
         q.category = Web.param(req, "category");
-        q.status = Web.param(req, "status");
-        q.term = Web.param(req, "term");
+        q.status = "OPEN";   // board only shows OPEN
         TableParams t = TableParams.of(req, SORTS, "newest", false);
 
         try (Connection c = Db.connect()) {
@@ -38,13 +37,11 @@ public class BoardServlet extends HttpServlet {
         } catch (SQLException e) {
             throw new ServletException(e);
         }
-        req.setAttribute("base", TableParams.base(req, "q", "type", "category", "status", "term"));
+        req.setAttribute("base", TableParams.base(req, "q", "type", "category"));
         req.setAttribute("q", q.q);
         req.setAttribute("type", q.type);
         req.setAttribute("category", q.category);
-        req.setAttribute("status", q.status);
-        req.setAttribute("term", q.term);
-        req.setAttribute("form", new ReportForm("", "", "", "", "", "", "")); // supplies the category and term lists
+        req.setAttribute("form", new ReportForm("", "", "", "", "", "")); // for the category list
         req.getRequestDispatcher("/WEB-INF/pages/board.jsp").forward(req, resp);
     }
 }

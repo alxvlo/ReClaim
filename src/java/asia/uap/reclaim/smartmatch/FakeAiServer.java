@@ -11,12 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.*;
 
-/**
- * A fake OpenAI-compatible server for the smoke script (F7, F9 to F13): no key, no network, deterministic.
- * Embeddings are hashed bag-of-words, so reports that share words are close. Ranking returns the first (most similar) candidate.
- * Control: GET /mode?m=ok|xss|401   GET /stats -> "embed=N chat=M"   Every request body is appended to the log file.
- * Run: java -cp classes;gson.jar asia.uap.reclaim.smartmatch.FakeAiServer <port> <logfile>
- */
+/** a fake AI server for the smoke script */
 public final class FakeAiServer {
     static volatile String mode = "ok";
     static final AtomicInteger embeds = new AtomicInteger(), chats = new AtomicInteger();

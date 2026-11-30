@@ -1,4 +1,4 @@
-<%-- Included by every view. The including page declares the page directive, the c taglib and ${title}. --%>
+<%-- top of every page --%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11,20 +11,20 @@
 <body>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="role" value="${sessionScope.currentUser.role}"/>
-<%-- The servlet path the request came in on (pages are forwarded to), so the current tab can be marked. --%>
+<%-- path of the current page --%>
 <c:set var="here" value="${requestScope['javax.servlet.forward.servlet_path']}"/>
 <nav class="navbar navbar-expand-lg navbar-dark navbar-reclaim mb-4">
     <div class="container">
-        <a class="navbar-brand fw-bold" href="${ctx}/app/board">ReClaim</a>
+        <a class="navbar-brand fw-bold" href="${ctx}${empty sessionScope.currentUser ? '/app/board' : sessionScope.currentUser.home}">ReClaim</a>
         <c:choose>
             <c:when test="${not empty sessionScope.currentUser}">
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
                         aria-controls="mainNav" aria-expanded="false" aria-label="Menu"><span class="navbar-toggler-icon"></span></button>
                 <div class="collapse navbar-collapse" id="mainNav">
                 <ul class="navbar-nav me-auto flex-wrap">
-                    <li class="nav-item"><a class="nav-link${here == '/app/board' ? ' active" aria-current="page' : ''}" href="${ctx}/app/board">Board</a></li>
-                    <li class="nav-item"><a class="nav-link nav-ai${here == '/app/search' ? ' active" aria-current="page' : ''}" href="${ctx}/app/search">Smart Search <span class="badge ai-badge">AI</span></a></li>
                     <c:if test="${role != 'ADMIN'}">
+                        <li class="nav-item"><a class="nav-link${here == '/app/board' ? ' active" aria-current="page' : ''}" href="${ctx}/app/board">Board</a></li>
+                        <li class="nav-item"><a class="nav-link nav-ai${here == '/app/search' ? ' active" aria-current="page' : ''}" href="${ctx}/app/search">Smart Search <span class="badge ai-badge">AI</span></a></li>
                         <li class="nav-item"><a class="nav-link${here == '/app/reports/new' ? ' active" aria-current="page' : ''}" href="${ctx}/app/reports/new">Report an item</a></li>
                         <li class="nav-item"><a class="nav-link${here == '/app/reports/mine' ? ' active" aria-current="page' : ''}" href="${ctx}/app/reports/mine">My reports</a></li>
                     </c:if>
@@ -37,8 +37,6 @@
                     </c:if>
                     <c:if test="${role == 'ADMIN'}">
                         <li class="nav-item"><a class="nav-link${here == '/admin/accounts' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/accounts">Accounts</a></li>
-                        <li class="nav-item"><a class="nav-link${here == '/admin/reports' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/reports">Reports</a></li>
-                        <li class="nav-item"><a class="nav-link${here == '/admin/claims' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/claims">Claims</a></li>
                         <li class="nav-item"><a class="nav-link${here == '/admin/logs' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/logs">Activity log</a></li>
                         <li class="nav-item"><a class="nav-link${here == '/admin/smartmatch' ? ' active" aria-current="page' : ''}" href="${ctx}/admin/smartmatch">Smart Match</a></li>
                     </c:if>
@@ -64,7 +62,7 @@
 </nav>
 <main class="container">
 <c:if test="${not empty sessionScope.flash}">
-    <%-- Already "show" so the message is readable even if the Bootstrap script fails to load; footer.jsp starts the auto-hide timer (no animation, so it does not blink in). --%>
+    <%-- message popup --%>
     <div class="toast-container position-fixed top-0 end-0 mt-5 p-3">
         <div class="toast show text-bg-success border-0" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="4000">
             <div class="d-flex">

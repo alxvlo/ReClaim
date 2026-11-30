@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/** A registration as typed. Fields arrive trimmed; validate() is the only place the rules live. */
+/** the registration form */
 public class RegisterForm {
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -37,7 +37,7 @@ public class RegisterForm {
         return errors;
     }
 
-    /** Shared with the admin's edit-account form. */
+    /** checks the email */
     public static List<String> nameErrors(String firstName, String lastName) {
         List<String> errors = new ArrayList<>();
         if (firstName.isEmpty()) errors.add("First name is required.");

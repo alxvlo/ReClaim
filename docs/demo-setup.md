@@ -2,13 +2,15 @@
 
 Written 2026-11-11. This is the one document for getting from "the site isn't deployed yet" to "ready to demo on **Escriva**", the UA&P class server. Follow it from top to bottom. It replaces `docs/deployment.md` and the earlier `docs/live-demo-guide.md`, which have both been removed. Deploying *without* the demo data, or to a different server, is in Appendix B.
 
+Updated 2026-11-30 for the two-file install. The database comes from one file, `db/install.sql`, and the app from one file, `ReClaim.war`, which carries its own database connection and MySQL driver. Nothing is set up in Tomcat any more, and the old `db/setup-local.sql` and `scripts/configure-tomcat.ps1` are gone.
+
 At the end you'll have:
 
 - the site running on Escriva with the demo data, the AI's work already done;
 - a copy of the same site on the laptop, as a backup;
 - a test result telling you which path of the demo script (`docs/demo-script.md`) to use: "AI on" if the AI works on Escriva, "AI off" if it doesn't.
 
-None of this has been tried end to end, and nothing here has been tried on Escriva. Steps that rely on a guess are marked *(unverified)*. When one turns out wrong, fix it here.
+None of this has been tried end to end, and nothing here has been tried on Escriva. `scripts\gate-fresh-tomcat.ps1` checks the two-file install on the laptop, on a throwaway Tomcat and MySQL that start with nothing set up. Steps that rely on a guess are marked *(unverified)*. When one turns out wrong, fix it here.
 
 ---
 
@@ -23,7 +25,7 @@ On stage you'll follow one lost calculator from "I lost it" to "I got it back", 
 | Screenshots of the AI features | If the AI doesn't work on Escriva, you can't show what it does at all | 2 |
 | The site running on Escriva with that data | There's no deployed site to demo | 3 |
 | Knowing whether the AI works on Escriva | You find out on stage, in front of everyone | 4 |
-| The calculator back at the start after each practice run | The second run fails at "Claim this item", because the item is already returned | 5 |
+| The calculator back at the start after each practice run | The second run can't find it on the board (the board lists open items only) or claim it, because the item is already returned | 5 |
 | Three logged-in windows and a backup plan on the day | You lose a minute logging in, or have nothing to fall back on | 6 |
 
 In short: you build the demo data once on the laptop, where you can fix things easily, and let the AI do its work there. Then you deploy to Escriva with a copy of that finished data, test whether the AI works there, practise, and reset after each practice.
@@ -38,7 +40,7 @@ In short: you build the demo data once on the laptop, where you can fix things e
 
 - The laptop with the project, MySQL, Tomcat and NetBeans: the one you'll present from.
 - The MySQL **root** password for the laptop.
-- From the course handout ("Deploying your Website"): the Escriva login, the MySQL login on Escriva, and their passwords. They aren't written here because this file is in git. Below, `<login>` and `<mysql-login>` stand for them.
+- From the course handout ("Deploying your Website"): the Escriva login, the MySQL login on Escriva, and their passwords. They aren't written here because this file is in git. Below, `<login>` and `<mysql-login>` stand for them. The MySQL login is only used to import the database files: the app has its own login, made by `db/install.sql`.
 - Two Gemini keys from Google AI Studio: the laptop's existing one, and **a new one only for Escriva** (see "Escriva is shared" below).
 - The campus network, from Step 3 on. Escriva can't be reached from anywhere else, including over `ssh`.
 
@@ -62,8 +64,8 @@ Commands marked **PC** run in PowerShell on the laptop. Commands marked **server
 
 Every student logs in to Escriva as the same Linux user and deploys to the same Tomcat. That has two consequences:
 
-- **Anyone who can log in can read your files**, including the AI key and the database password. `chmod` doesn't help, because they log in as the same user you do. That's why Escriva gets its own key, with a low daily limit, revoked after grading.
-- **Don't edit `/opt/tomcat/conf/context.xml`.** Every group's app uses it, so a typo breaks all of them, and a change there needs a Tomcat restart you probably can't do. That's why Step 3d puts the database connection inside your own app.
+- **Anyone who can log in can read your files**, including the AI key. `chmod` doesn't help, because they log in as the same user you do. That's why Escriva gets its own key, with a low daily limit, revoked after grading.
+- **Don't edit `/opt/tomcat/conf/context.xml`.** Every group's app uses it, so a typo breaks all of them, and a change there needs a Tomcat restart you probably can't do. You don't need to: the database connection is inside the WAR.
 
 ---
 
@@ -75,24 +77,24 @@ Every student logs in to Escriva as the same Linux user and deploys to the same 
 
 > **Warning:** the first command deletes everything in the laptop's local `reclaim` database: every account, report and claim, including smoke-test leftovers. It doesn't touch Escriva. There's no undo, except loading the files again.
 
-If you already ran these on 2026-11-11 and they finished without errors, skip to 1b.
+If you loaded the demo data before 2026-11-30, do this again, including the warm-up in 1c (about 8 AI calls). The old laptop database has a column the new app doesn't fill in, and probably a `reclaim_app` login with a different password from the one in the WAR. `install.sql` sets the password to the WAR's.
 
 **PC:**
 
 ```powershell
 $mysql = "C:\Program Files\MySQL\MySQL Server 26.7\bin\mysql.exe"
-& $mysql -u root -p -e "DROP DATABASE reclaim; CREATE DATABASE reclaim CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-& $mysql --commands -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/schema.sql"
-& $mysql --commands -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/seed.sql"
-& $mysql --commands -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/seed-demo.sql"
+& $mysql -u root -p -e "DROP DATABASE IF EXISTS reclaim;"
+& $mysql --commands -u root -p -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/install.sql"
+& $mysql --commands -u root -p -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/seed-demo.sql"
 ```
 
-Each line asks for the MySQL root password. `--commands` is required: this MySQL client ignores `source` without it.
+Each line asks for the MySQL root password. `--commands` is required: this MySQL client ignores `source` without it. The second line makes the `reclaim` database, the app's login `reclaim_app`, the tables and the three demo accounts. The third adds the 120 sample reports.
 
-Then **restart the laptop's Tomcat**, because its open connections pointed at the old database. In NetBeans: the *Services* tab → *Servers* → right-click the Tomcat server → *Restart*.
+Then **restart the laptop's Tomcat**, because its open connections pointed at the old database, and make sure the app running in it is a build from 2026-11-30 or later (NetBeans: right-click the project → *Clean and Build*, then *Run*). That build carries its own database connection.
 
 - **Check:** open `http://localhost:8080/ReClaim/` and log in as `student@reclaim.test` with password `password123`. The board shows reports, the newest at the top numbered No. 0124.
-- A 503 ("service unavailable") page instead means the app's database user lost its permissions in the drop *(unverified whether that can happen)*. Run `& $mysql --commands -u root -p -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/setup-local.sql"`, then restart Tomcat again.
+- A 503 ("service unavailable") page instead means the app can't reach the database. The cause is in Tomcat's log (`catalina.<date>.log` in the Tomcat's `logs` folder). The usual ones: MySQL isn't running, or `install.sql` wasn't imported, so the `reclaim_app` login doesn't exist.
+- If the laptop's Tomcat still has the old `jdbc/reclaim` pool in `conf\context.xml` from the removed `configure-tomcat.ps1`, you can delete that `<Resource>`: the WAR has its own *(unverified whether the two clash)*.
 
 **Don't run `scripts\smoke-m2.ps1` from now until after the demo.** It adds test accounts and reports to this database, which is about to become the demo data.
 
@@ -147,14 +149,13 @@ Screenshots of the other scenes (Plan C, if the whole site fails) are taken duri
 
 **What this does for the demo:** it gives you the deployed site to demo on, already holding the laptop's demo data, AI work included.
 
-A running ReClaim is four pieces, and each one goes in a different place on the server:
+A running ReClaim is three pieces, and each one goes in a different place on the server:
 
 | Piece | Where it goes on Escriva | Part |
 | :-- | :-- | :-- |
-| The database: tables and the demo data | MySQL on the server | 3b |
+| The database: the app's login, the tables and the demo data | MySQL on the server | 3b |
 | The AI key (`smartmatch.properties`) | `/opt/tomcat/conf/` | 3c |
-| The database password | Inside the app, in `META-INF/context.xml` | 3d |
-| The app (`ReClaim.war`) | `/opt/tomcat/webapps/` | 3e |
+| The app (`ReClaim.war`, with its database connection and MySQL driver inside) | `/opt/tomcat/webapps/` | 3d |
 
 Only the app changes when you update it later (Appendix A). The database and the key stay where they are.
 
@@ -165,40 +166,35 @@ Only the app changes when you update it later (Appendix A). The database and the
 | Command | What you want to see | If not |
 | :-- | :-- | :-- |
 | `java -version` | 17 or higher | The handout says OpenJDK 25, but its sample error came from Java 11. ReClaim can't run on 11, so ask the instructor. |
-| `ls /opt/tomcat/lib \| grep -i mysql` | a `mysql-connector-j-….jar` | See the driver note in 3d. |
+| `ss -ltn \| grep 3306` | a line showing port 3306 listening | MySQL isn't on this machine, or listens elsewhere. The app looks for it at `localhost:3306`: see "MySQL on another machine" in Appendix B. *(unverified: the handout doesn't say where MySQL runs)* |
 | `ls -ld /opt/tomcat/conf` | that you can write to it | You can't do 3c: the AI will be off on Escriva and you'll use the no-AI script. Everything else still works. |
 | `ps aux \| grep -o 'catalina.base=[^ ]*'` | `catalina.base=/opt/tomcat` | Use the folder it shows instead of `/opt/tomcat` everywhere below. |
 | `curl -sI https://generativelanguage.googleapis.com \| head -1` | a line starting with `HTTP` | Escriva can't reach Google, so the AI won't work there. Carry on anyway: Step 4 will confirm it and send you to the no-AI script. |
 
 ### 3b. Create the database and load the demo data
 
-1. **PC:** make your own copy of the database setup file in your home folder (outside the project, so the password you put in it can't be committed), and open it:
+The app's database login is made by `db/install.sql`, so there is no password to choose or copy. The MySQL login from the handout is only used for this import.
 
-   ```powershell
-   Copy-Item db\setup-local.sql "$HOME\setup-local.sql"
-   notepad "$HOME\setup-local.sql"
-   ```
-
-   Change `'Password'` to a strong password and save. Write the password down somewhere safe: 3d needs it.
-2. **PC:** make a copy of the laptop's database, the demo data from Step 1, and upload it with the two scripts:
+1. **PC:** make a copy of the laptop's database, the demo data from Step 1, and upload it with the other two files:
 
    ```powershell
    & "C:\Program Files\MySQL\MySQL Server 26.7\bin\mysqldump.exe" -u root -p --single-transaction --result-file="$HOME\reclaim-demo.sql" reclaim
-   scp "$HOME\setup-local.sql" "$HOME\reclaim-demo.sql" db\demo-reset.sql <login>@172.16.10.146:~/
+   scp db\install.sql "$HOME\reclaim-demo.sql" db\demo-reset.sql <login>@172.16.10.146:~/
    ```
 
-   `reclaim-demo.sql` holds every account, report and AI number from the laptop, including the demo password hashes. `demo-reset.sql` is for Step 5.
-3. **Server:** run these. Each asks for the MySQL password from the handout.
+   `reclaim-demo.sql` holds every account, report and AI number from the laptop, including the demo password hashes. `install.sql` makes the database; `demo-reset.sql` is for Step 5.
+2. **Server:** run these, in this order. Each asks for the MySQL password from the handout.
 
    ```sh
-   mysql -u <mysql-login> -p < setup-local.sql              # creates the empty reclaim database and the app's database user
-   mysql -u <mysql-login> -p reclaim < reclaim-demo.sql     # creates the tables and fills them with the demo data
-   rm ~/setup-local.sql                                     # it holds the database password, and other students can read it
+   mysql -u <mysql-login> -p < install.sql                  # creates the reclaim database, the app's login and the tables
+   mysql -u <mysql-login> -p reclaim < reclaim-demo.sql     # replaces those tables with the laptop's copy and its demo data
    ```
 
+   - The order matters. `install.sql` creates the database and the `reclaim_app` login, which the laptop copy doesn't contain. The copy then drops and recreates each table, so what `install.sql` put in them is replaced.
    - If it complains about `GTID_PURGED`, make the copy again with `--set-gtid-purged=OFF` added to the `mysqldump` line, upload it, and rerun the second line.
-   - If it says access denied, your MySQL login can't create databases or tables: ask the instructor.
+   - If it says access denied, your MySQL login can't create databases, logins or tables: ask the instructor.
    - Running the second line again later **replaces every table** on the server with the laptop's copy. That's a full reset, AI work included. For an ordinary reset after a rehearsal, use Step 5 instead.
+   - The app looks for MySQL at `localhost:3306`, so MySQL must run on Escriva itself. If it doesn't, see "MySQL on another machine" in Appendix B.
 
 ### 3c. Add the AI key on Escriva
 
@@ -228,26 +224,9 @@ The app reads its key from exactly one place: the `conf` folder of the Tomcat it
 
 No restart is needed: the app notices when the file appears or changes.
 
-### 3d. Put the database connection in the app
+### 3d. Build and upload the app
 
-The app reaches MySQL through a connection pool named `jdbc/reclaim`. On Escriva you define it inside your own app, in `web/META-INF/context.xml`. **PC:** open that file and replace its contents with this, putting in the password from 3b:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<Context path="/ReClaim">
-  <Resource name="jdbc/reclaim" auth="Container" type="javax.sql.DataSource"
-            driverClassName="com.mysql.cj.jdbc.Driver"
-            url="jdbc:mysql://localhost:3306/reclaim?useSSL=false&amp;allowPublicKeyRetrieval=true&amp;characterEncoding=UTF-8"
-            username="reclaim_app" password="THE_PASSWORD_FROM_3B"
-            maxTotal="20" maxIdle="5" maxWaitMillis="10000" validationQuery="SELECT 1" testOnBorrow="true"/>
-</Context>
-```
-
-Git ignores this file, so the password isn't committed. Don't force-add it.
-
-**Driver note.** If 3a found no MySQL driver in `/opt/tomcat/lib`, copy `mysql-connector-j-*.jar` from `C:\Users\alxvlo\Downloads\apache-tomcat-9.0.121\lib` into `web\WEB-INF\lib`, and don't commit it. *(Unverified: Tomcat's documentation says the driver belongs in `tomcat/lib`, so it may not find the copy in `WEB-INF/lib`. If the log shows `Cannot load JDBC driver class`, ask the instructor to put the jar in `/opt/tomcat/lib`.)*
-
-### 3e. Build and upload the app
+The WAR already holds the database connection (`web/META-INF/context.xml`) and the MySQL driver (`web/WEB-INF/lib`), so there is nothing to edit first.
 
 1. **PC:** build the app file, `dist\ReClaim.war`. In NetBeans: right-click the project → **Clean and Build**. Or in PowerShell, from the project folder (`ant` isn't on this laptop's PATH):
 
@@ -270,16 +249,8 @@ Git ignores this file, so the password isn't committed. Don't force-add it.
    ```
 
    After a few seconds the log should show a line like `Deployment of web application archive [.../ReClaim.war] has finished`.
-4. **PC:** set `web/META-INF/context.xml` back to its two-line version:
 
-   ```xml
-   <?xml version="1.0" encoding="UTF-8"?>
-   <Context path="/ReClaim"/>
-   ```
-
-   If you leave the Escriva version there, the laptop copy (Plan B) will try to use Escriva's password the next time you build it.
-
-### 3f. Check the deployed site
+### 3e. Check the deployed site
 
 1. Open `http://172.16.10.146:8080/ReClaim/` *(unverified: the handout gives no port, and 8080 is Tomcat's default)*. Write the address that works here: ______________________. The demo scripts' cheat sheets assume the one above, so correct them if it differs.
 2. Log in as `student@reclaim.test` / `password123`. The board shows the same reports as the laptop, with No. 0124 at the top.
@@ -340,7 +311,7 @@ mv ~/smartmatch.properties.off /opt/tomcat/conf/smartmatch.properties      # bac
    It deletes only the claims on the demo calculator, sets the calculator back to open and not checked in, and marks the "Black umbrella" reports as removed. It doesn't touch the AI's saved work, any other report, any account or the activity log, and it's safe to run twice.
 
    - **Check its output:** one row, `status` OPEN, `verified` 0, `claims` 0, `suggestions` above 0.
-   - `suggestions` 0 means the AI's work isn't in Escriva's database: redo 3b steps 2 and 3.
+   - `suggestions` 0 means the AI's work isn't in Escriva's database: redo 3b.
 4. Rehearse twice. Read the other script once, in case the test result changes on the day.
 
 If you rehearse on the laptop instead, reset it the same way. **PC:**
@@ -368,7 +339,7 @@ If you rehearse on the laptop instead, reset it the same way. **PC:**
   | Admin | Microsoft Edge | `admin@reclaim.test` |
 
   All passwords are `password123`. Zoom each window to 125% (Ctrl and +).
-- [ ] **The calculator is untouched.** Student window, board, lower search box `marker`, open the silver calculator. It shows "Awaiting custody desk check" and a **Claim this item** button. If not, ask the owner to reset (Step 5).
+- [ ] **The calculator is untouched.** Student window, board, lower search box `marker`, open the silver calculator. It shows "Awaiting custody desk check" and a **Claim this item** button. If it isn't on the board at all, it's already claimed or returned, because the board lists open items only. Either way, ask the owner to reset (Step 5).
 - [ ] **Park each window:** Student on **Board**, Staff on **Claims queue**, Admin on **Activity log**.
 - [ ] **Screenshots open:** the three AI ones (Step 2), plus the Plan C set.
 - [ ] **Plan B ready:** on the laptop, MySQL and Tomcat running, `http://localhost:8080/ReClaim/` opens. Leave it in the background.
@@ -385,7 +356,7 @@ If you rehearse on the laptop instead, reset it the same way. **PC:**
 
 - If you turned the AI off, you can leave it off, or move the file back (end of Step 4).
 - Once grading is over: in admin **Accounts**, suspend the demo student and staff accounts (the app can't change passwords, and `password123` is public), and revoke the Escriva key in Google AI Studio.
-- Delete the copies that hold secrets. **PC:** `Remove-Item "$HOME\reclaim-demo.sql", "$HOME\setup-local.sql", "$HOME\smartmatch-escriva.properties"`. **Server:** `rm ~/reclaim-demo.sql`.
+- Delete the copies that hold secrets. **PC:** `Remove-Item "$HOME\reclaim-demo.sql", "$HOME\smartmatch-escriva.properties"`. **Server:** `rm ~/reclaim-demo.sql`.
 - You can run `scripts\smoke-m2.ps1` on the laptop again.
 
 ---
@@ -399,12 +370,12 @@ The server's log is `/opt/tomcat/logs/catalina.out`. Read it with `less /opt/tom
 | What you see | Likely cause | Fix |
 | :-- | :-- | :-- |
 | `UnsupportedClassVersionError` in the log | The server's Java is older than 17 | Ask the instructor. ReClaim needs Java 17 or newer. |
-| `Cannot load JDBC driver class 'com.mysql.cj.jdbc.Driver'` | Tomcat can't find the MySQL driver | See the driver note in 3d. |
-| A "service unavailable" (503) page after signing in | The app can't reach the database | Check the password in `context.xml` against 3b (it must be in the WAR you uploaded), and that MySQL is running. |
+| `Cannot load JDBC driver class 'com.mysql.cj.jdbc.Driver'` | The WAR was built without the MySQL driver | Check that `web\WEB-INF\lib` holds `mysql-connector-j-9.4.0.jar`, then Clean and Build and upload again. |
+| A "service unavailable" (503) page after signing in | The app can't reach the database | Read the cause in the log: the app writes a line "ReClaim cannot reach its database" with the reason. Usual causes: `install.sql` wasn't imported (3b), MySQL isn't at `localhost:3306` (Appendix B), or a leftover `conf/Catalina/localhost/ReClaim.xml` (see "Things to watch"). |
 | A 404 at `/ReClaim/` | The app isn't deployed | Check that `ReClaim.war` is in `/opt/tomcat/webapps` and look for errors in the log. |
 | Pages show without any styling | The browser can't reach the jsDelivr CDN, where the styling comes from | Use a network with internet access. The site works either way. |
-| No match panel on item pages | The AI is off, or the demo data didn't load | `/admin/smartmatch` says whether it's on (3c). If it's on, redo 3b steps 2 and 3. |
-| The board is empty or has only 4 reports | `schema.sql`/`seed.sql` were loaded instead of the demo copy | Redo 3b steps 2 and 3. |
+| No match panel on item pages | The AI is off, or the demo data didn't load | `/admin/smartmatch` says whether it's on (3c). If it's on, redo 3b. |
+| The board is empty or has only 4 reports | Only `install.sql` was loaded, not the demo copy | Run the second line of 3b again. |
 
 ### When the AI doesn't work
 
@@ -426,32 +397,31 @@ Smart Match is an extra. Filing reports, the board, keyword search, claims and t
 ### Things to watch
 
 - **A restart resets the daily count.** The count of calls made today is kept in memory, so it goes back to zero when Tomcat restarts and whenever `smartmatch.properties` changes (including turning the AI off and on). After several restarts in one day, the app can go over `daily.cap`, and Google's own limit then answers with 429s, which the app handles as failed calls. A restart also makes the site forget the warmed-up Smart Search, so the first search after it is slower.
-- **Leftover descriptors.** A file at `conf/Catalina/localhost/ReClaim.xml` overrides the WAR. NetBeans leaves one behind when it deploys, so if a server has one, delete it.
-- **Backups.** Back up the database with `mysqldump --single-transaction reclaim`. Back up `smartmatch.properties` and the `context.xml` that holds the password separately, since they contain the secrets.
+- **Leftover descriptors.** A file at `conf/Catalina/localhost/ReClaim.xml` overrides the WAR, including the WAR's own `context.xml`, so the database connection in it is ignored and the app says the database isn't reachable. NetBeans leaves one behind when it deploys, so if a server has one, delete it.
+- **Backups.** Back up the database with `mysqldump --single-transaction reclaim`. Back up `smartmatch.properties` separately, since it holds the AI key.
 
 ---
 
 ## Appendix A. Updating the app later
 
-Repeat 3d and 3e: the app needs the Escriva `context.xml` every time you build it for the server, and you set it back afterwards. Your data stays in MySQL and the key stays in `conf`. If Tomcat doesn't pick up the new WAR, it needs a restart, which on Escriva you have to ask the instructor for. On a server you control: stop Tomcat, delete `webapps/ReClaim` and `work/Catalina/localhost/ReClaim`, and start it again. No data is lost.
+Build the WAR again and replace it (3d, steps 1 to 3). Your data stays in MySQL and the key stays in `conf`. If Tomcat doesn't pick up the new WAR, it needs a restart, which on Escriva you have to ask the instructor for. On a server you control: stop Tomcat, delete `webapps/ReClaim` and `work/Catalina/localhost/ReClaim`, and start it again. No data is lost.
 
 ## Appendix B. Deploying without the demo data, or to another server
 
-**Without the demo data** (a clean site, e.g. after grading): follow Step 3, but in 3b skip the `mysqldump` line, upload `db\schema.sql` and `db\seed.sql` instead of `reclaim-demo.sql`, and on the server run:
+**Without the demo data** (a clean site, e.g. after grading): follow Step 3, but in 3b skip the `mysqldump` line, upload only `db\install.sql`, and on the server run one line:
 
 ```sh
-mysql -u <mysql-login> -p < setup-local.sql          # creates the reclaim database and the app's database user
-mysql -u <mysql-login> -p reclaim < schema.sql       # creates the tables
-mysql -u <mysql-login> -p reclaim < seed.sql         # adds the three starting accounts (password123: suspend them once real accounts exist)
+mysql -u <mysql-login> -p < install.sql     # creates the reclaim database, the app's login, the tables and the three starting accounts
 ```
+
+The three starting accounts use `password123`: suspend them once real accounts exist.
 
 In 3c, start from `smartmatch.properties.example` instead of the laptop's file. Put the key in `apiKey`, set `daily.cap` to at most the limit AI Studio shows for the key, and keep `call.delay.ms=6000`. Don't copy your everyday local database to a server: it's full of smoke-test accounts and reports.
 
 **On a server you control** (your own Tomcat 9, JDK 17 or newer, MySQL 8 or newer), the steps are the same, except:
 
-- **Keep the database password out of the WAR.** Put the MySQL driver jar in `<tomcat>/lib`, and put the `<Resource …/>` element from 3d inside `<Context>` in `<tomcat>/conf/context.xml`. Leave the WAR's `context.xml` as the two-line version. On Windows, `pwsh scripts\configure-tomcat.ps1` does both for you.
 - **Lock down the key.** Only the account Tomcat runs as should be able to read it. On Linux: `chown tomcat:tomcat <tomcat>/conf/smartmatch.properties`, then `chmod 600 <tomcat>/conf/smartmatch.properties`.
-- **MySQL on another machine.** `setup-local.sql` creates `'reclaim_app'@'localhost'`. If MySQL runs on a different machine from Tomcat, create the user for the Tomcat host instead (for example `'reclaim_app'@'10.0.0.%'`) with the same grants, use that host in the URL, and set `useSSL=true` so the password isn't sent unencrypted.
+- **MySQL on another machine.** The connection in the WAR says `localhost:3306`. If MySQL runs on a different machine from Tomcat, change the host (and `useSSL=false` to `useSSL=true`, so the password isn't sent unencrypted) in the `url` of `web/META-INF/context.xml`, then rebuild the WAR. `install.sql` creates `reclaim_app` only for `localhost` and `127.0.0.1`, so MySQL also needs the same login for the Tomcat machine: copy the `CREATE USER` and `GRANT` lines from the top of `install.sql` and change the host to the Tomcat machine's address (for example `'reclaim_app'@'10.0.0.%'`), keeping the password the same as in `context.xml` *(unverified)*.
 - **Address.** The app is at `http://<server>:8080/ReClaim/`. For HTTPS or another port, configure Tomcat's connector or put a reverse proxy in front of it.
 
 ## Appendix C. What `db/demo-reset.sql` must do

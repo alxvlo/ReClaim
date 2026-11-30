@@ -4,6 +4,7 @@ import asia.uap.reclaim.dao.ItemReportDAO;
 import asia.uap.reclaim.model.ReportType;
 import asia.uap.reclaim.service.SmartMatchService;
 import asia.uap.reclaim.util.Db;
+import asia.uap.reclaim.util.ManilaTime;
 import asia.uap.reclaim.util.TableParams;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
@@ -18,11 +19,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/**
- * Smart Search: describe an item, get the closest OPEN reports of the other kind. Step 1 asks the AI for the description's embedding
- * (one call per new description); step 2 compares it with the stored embeddings in the database. When the AI is off, busy or saving its
- * budget, step 1 gives nothing and the page shows keyword matches instead, so it always answers.
- */
+/** Smart Search: finds the closest OPEN reports, or keyword matches. */
 @WebServlet("/app/search")
 public class SearchServlet extends HttpServlet {
 
@@ -32,12 +29,12 @@ public class SearchServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String text = Web.param(req, "text"), where = Web.param(req, "where"), when = Web.param(req, "when");
-        ReportType type = "FOUND".equals(req.getParameter("type")) ? ReportType.FOUND : ReportType.LOST;   // what the searcher did
+        ReportType type = "FOUND".equals(req.getParameter("type")) ? ReportType.FOUND : ReportType.LOST;   // lost or found
         req.setAttribute("text", text);
         req.setAttribute("where", where);
         req.setAttribute("when", when);
         req.setAttribute("type", type.name());
-        req.setAttribute("today", LocalDate.now().toString());
+        req.setAttribute("today", ManilaTime.today().toString());
 
         LocalDate around = null;
         if (!when.isEmpty()) {
@@ -45,11 +42,11 @@ public class SearchServlet extends HttpServlet {
         }
         if (text.length() > MAX_TEXT) req.setAttribute("error", "Keep the description to " + MAX_TEXT + " characters.");
         if (!text.isEmpty() && req.getAttribute("error") == null) {
-            float[] vector = SmartMatchService.embedSearch(text, where);   // the AI call happens before a database connection is taken
+            float[] vector = SmartMatchService.embedSearch(text, where);   // AI call first
             try (Connection c = Db.connect()) {
                 if (vector != null) {
                     req.setAttribute("results", SmartMatchService.closest(c, type.name(), vector, around));
-                } else {   // keyword fallback: any word of the description or place, best first
+                } else {   // keyword search instead
                     ItemReportDAO.Query q = new ItemReportDAO.Query();
                     q.q = text + " " + where;
                     q.type = type == ReportType.LOST ? ReportType.FOUND : ReportType.LOST;

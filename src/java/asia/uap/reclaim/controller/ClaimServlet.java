@@ -23,10 +23,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/**
- * The student's side of claims: submit, edit, cancel, list. Staff and admin get 403 here (they decide or read elsewhere).
- * Each change and its activity-log row are saved together (setAutoCommit(false) ... commit), or not at all (rollback).
- */
+/** Student claims: submit, edit, cancel, list. */
 @WebServlet({"/app/claims/new", "/app/claims/edit", "/app/claims/cancel", "/app/claims/mine"})
 public class ClaimServlet extends HttpServlet {
 
@@ -97,9 +94,9 @@ public class ClaimServlet extends HttpServlet {
             Connection c = null;
             try {
                 c = Db.connect();
-                c.setAutoCommit(false);   // the claim and its log row are saved together
+                c.setAutoCommit(false);   // save the claim and its log together
                 if (isNew) {
-                    ItemReport item = reports.findForUpdate(c, itemId); // lock: the item cannot become CLAIMED between the check and the insert
+                    ItemReport item = reports.findForUpdate(c, itemId); // locks the item
                     if (item == null) throw new RuleException("Item not found.");
                     if (item.getReporterId() == me.getId()) throw new RuleException("You cannot claim your own report.");
                     if (item.getType() != ReportType.FOUND) throw new RuleException("Only found items can be claimed.");
@@ -108,7 +105,7 @@ public class ClaimServlet extends HttpServlet {
                     if (id < 0) throw new RuleException("You already have a claim on this item.");
                     log.insert(c, me.getId(), "CLAIM_CREATED", "CLAIM", id, "item " + item.getItemName());
                 } else {
-                    // The claimant's own claim only, and only while PENDING: both are in the UPDATE's WHERE.
+                    // edit your own pending claim
                     if (claims.updateExplanation(c, claimId, me.getId(), form.getExplanation()) == 0) {
                         throw new RuleException("This claim can no longer be edited.");
                     }
@@ -128,7 +125,7 @@ public class ClaimServlet extends HttpServlet {
                 Db.close(c);
             }
         }
-        // Show the form again with the errors.
+        // show the form again
         ItemReport item;
         try (Connection c = Db.connect()) {
             Claim cl = isNew ? null : mine(c, me, claimId);
@@ -141,7 +138,7 @@ public class ClaimServlet extends HttpServlet {
         showForm(req, resp, item, form, claimId);
     }
 
-    /** Cancels (deletes) the student's own PENDING claim, with its log row. */
+    /** cancels your own pending claim */
     private void cancel(HttpServletRequest req, SessionUser me, int id) throws ServletException {
         Connection c = null;
         try {
@@ -163,7 +160,7 @@ public class ClaimServlet extends HttpServlet {
         }
     }
 
-    /** The claim if it is this student's own, else null: another student's explanation is never shown. */
+    /** the claim if it is yours, else null */
     private Claim mine(Connection c, SessionUser me, int id) throws SQLException {
         Claim cl = claims.findById(c, id);
         return cl != null && cl.getClaimantId() == me.getId() ? cl : null;

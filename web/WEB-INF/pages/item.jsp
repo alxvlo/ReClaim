@@ -1,7 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <c:set var="title" value="${item.itemName}"/>
-<%-- Read before header.jsp shows and removes the one-shot flash: true only on the first view after filing (spec U5). --%>
+<%-- true only right after filing a report --%>
 <c:set var="justFiled" value="${sessionScope.flash == 'Report filed.'}"/>
 <%@ include file="../includes/header.jsp" %>
 <p><a href="${ctx}/app/board">&larr; Back to board</a></p>
@@ -38,8 +38,6 @@
             <dd class="col-sm-9"><c:out value="${item.dateDisplay}"/></dd>
             <dt class="col-sm-3">Location</dt>
             <dd class="col-sm-9"><c:out value="${item.location}" default="Not given"/></dd>
-            <dt class="col-sm-3">Academic term</dt>
-            <dd class="col-sm-9"><c:out value="${item.term}"/></dd>
             <dt class="col-sm-3">Reported by</dt>
             <dd class="col-sm-9"><c:out value="${fullNames ? item.reporterFullName : item.reporterName}"/></dd>
         </dl>

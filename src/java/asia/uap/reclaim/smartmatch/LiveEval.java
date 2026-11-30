@@ -13,23 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
-/**
- * The section 6.9 evaluation against the REAL provider, from the command line (F14). It reads smartmatch.properties and the
- * sample data (30 pairs + 60 distractors = 120 reports, 60 queries, 180 calls), never the database, and prints Stage-1
- * Recall@10, end-to-end Recall@3, precision and the ranking latency. Every call goes through the AiGovernor, so it is spaced and
- * capped like the app; a rate-limit cool-down is waited out and that query is asked once more.
- * Run (from the project folder, after a build):
- *   java -cp "build/web/WEB-INF/classes;web/WEB-INF/lib/gson-2.13.1.jar" asia.uap.reclaim.smartmatch.LiveEval
- *        <tomcat>/conf/smartmatch.properties src/java/asia/uap/reclaim/smartmatch
- * (forward slashes on purpose: a backslash before "u" in a Java comment is read as a unicode escape and breaks the build)
- */
+/** runs the evaluation against the real AI from the command line */
 public final class LiveEval {
     private LiveEval() {}
 
-    /** reports: pairs first (lost, found, lost, found, ...), then distractors. pairOf: report id -> pair index (distractors absent). */
+    /** the sample reports and which pair each belongs to */
     record Corpus(List<Report> reports, Map<Integer, Integer> pairOf) {
-        int queries() { return pairOf.size(); }                  // every report of a pair is a query: 30 pairs = 60 queries
-        int callsNeeded() { return reports.size() + queries(); }  // one embedding per report, one ranking per query
+        int queries() { return pairOf.size(); }                  // each paired report is a query
+        int callsNeeded() { return reports.size() + queries(); }  // one embed per report, one rank per query
     }
 
     record Result(int queries, int stage1Hits, int top3Hits, int shown, int shownTrue, int degraded, long p50Ms, long p95Ms) {
@@ -56,8 +47,7 @@ public final class LiveEval {
         if (r.degraded() > 0) System.out.println("Some calls failed or were refused (daily cap?): those queries count as degraded, not as measurements of the model.");
     }
 
-    /** pairs.json rows: [lostName, lostCategory, lostDescription, foundCategory, foundDescription, foundLocation];
-     *  distractors.json rows: [type, category, name, description]. */
+    /** reads the pairs and distractors files */
     static Corpus load(Reader pairs, Reader distractors) {
         List<Report> reports = new ArrayList<>();
         Map<Integer, Integer> pairOf = new HashMap<>();
@@ -77,7 +67,7 @@ public final class LiveEval {
         return new Corpus(List.copyOf(reports), Map.copyOf(pairOf));
     }
 
-    /** Embeds every report, then asks the full pipeline for every query and scores it against the known pair. */
+    /** runs every query and scores it */
     static Result run(MatchService svc, AiGovernor gov, Corpus c) throws InterruptedException {
         List<Report> reports = c.reports();
         Map<Integer, float[]> vectors = new HashMap<>();
@@ -92,25 +82,25 @@ public final class LiveEval {
         List<Long> latency = new ArrayList<>();
         for (Report src : reports) {
             Integer pair = c.pairOf().get(src.id());
-            if (pair == null) continue;                                       // a distractor is never a query
+            if (pair == null) continue;                                       // skip distractors
             int truth = reports.stream().filter(r -> pair.equals(c.pairOf().get(r.id())) && !r.type().equals(src.type())).findFirst().orElseThrow().id();
             List<Report> candidates = reports.stream().filter(r -> !r.type().equals(src.type())).toList();
             float[] sv = vectors.get(src.id());
             boolean s1Hit = sv != null && candidates.stream().filter(x -> vectors.containsKey(x.id()))
                     .sorted((x, y) -> Double.compare(Vectors.cosine(sv, vectors.get(y.id())), Vectors.cosine(sv, vectors.get(x.id()))))
-                    .limit(MatchService.SHORTLIST).anyMatch(x -> x.id() == truth);   // Stage-1 recall, measured without the ranking model
+                    .limit(MatchService.SHORTLIST).anyMatch(x -> x.id() == truth);   // shortlist hit, no ranking
 
             List<Suggestion> out;
             int attempt = 0;
             do {
-                while (gov.coolRemainingSeconds() > 0) Thread.sleep(1000);   // measure the model, not the rate limit
+                while (gov.coolRemainingSeconds() > 0) Thread.sleep(1000);   // wait out the cool-down
                 out = svc.match(src, sv, candidates, vectors);
             } while (degraded(out) && gov.coolRemainingSeconds() > 0 && ++attempt < 2);
             if (++calls % 20 == 0) System.out.printf("  %d of %d calls%n", calls, c.callsNeeded());
 
             q++;
             if (s1Hit) stage1++;
-            latency.add(gov.lastCallMs());   // the ranking request only, not the wait for the governor's next slot (E10)
+            latency.add(gov.lastCallMs());   // ranking time only
             if (degraded(out)) degraded++;
             if (out.stream().limit(3).anyMatch(s -> s.matchedId() == truth)) top3++;
             for (Suggestion s : out) if (s.confidence() != null) { shown++; if (s.matchedId() == truth) shownTrue++; }
@@ -121,6 +111,6 @@ public final class LiveEval {
         return new Result(q, stage1, top3, shown, shownTrue, degraded, p50, p95);
     }
 
-    /** The ranking call failed or was refused, so the suggestions are similarity-only (no confidence). */
+    /** the ranking failed so there is no confidence */
     private static boolean degraded(List<Suggestion> out) { return !out.isEmpty() && out.get(0).confidence() == null; }
 }

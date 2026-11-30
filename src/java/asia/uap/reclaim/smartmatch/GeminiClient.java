@@ -13,11 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
-/**
- * The one class that talks to the AI, like RateMyProfessor's HuggingFaceToxicityClient. It speaks Gemini's OpenAI-compatible
- * REST API (POST /embeddings and /chat/completions). Remote only: no AI model runs on our server (adviser rule). Every request
- * goes through the shared {@link AiGovernor} (spacing, daily cap, cool-down), and only {@link Report} text is ever sent.
- */
+/** talks to the AI over its REST API */
 public final class GeminiClient {
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
@@ -33,7 +29,7 @@ public final class GeminiClient {
         {"matches":[{"item_id":<int>,"confidence":<0-100>,"reason":"<one sentence, max 25 words>"}]}
         """;
 
-    /** One row of the ranking model's answer. MatchService validates it: the model can still return garbage. */
+    /** one row of the ranking answer */
     public record Ranked(int itemId, int confidence, String reason) {}
 
     private final String baseUrl, apiKey, embedModel, rankModel;
@@ -51,7 +47,7 @@ public final class GeminiClient {
         this.governor = governor;
     }
 
-    /** baseUrl, apiKey, embed.model, embed.dimensions (optional), rank.model, timeout.ms (default 8000). */
+    /** reads the settings from the config */
     public static GeminiClient fromProperties(Properties p, AiGovernor governor) {
         String dims = p.getProperty("embed.dimensions", "").trim();
         return new GeminiClient(p.getProperty("baseUrl"), p.getProperty("apiKey"), p.getProperty("embed.model"),
@@ -59,12 +55,12 @@ public final class GeminiClient {
                 Duration.ofMillis(Long.parseLong(p.getProperty("timeout.ms", "8000"))), governor);
     }
 
-    /** Stored in item_reports.embedding_model, so vectors from different models are never compared. */
+    /** model name saved with each vector */
     public String embedModelId() { return embedModel + (dimensions != null ? "@" + dimensions : ""); }
     public String embedModel() { return embedModel; }
     public String rankModel() { return rankModel; }
 
-    /** A unit-length embedding of the text. Throws on any failure, including a refusal by the governor. */
+    /** turns text into a vector */
     public float[] embed(String text) throws Exception {
         JsonObject body = new JsonObject();
         body.addProperty("model", embedModel);
@@ -73,10 +69,10 @@ public final class GeminiClient {
         JsonArray arr = post("embeddings", body).getAsJsonArray("data").get(0).getAsJsonObject().getAsJsonArray("embedding");
         float[] v = new float[arr.size()];
         for (int i = 0; i < v.length; i++) v[i] = arr.get(i).getAsFloat();
-        return Vectors.normalise(v);   // shortened (dimensions) vectors are not unit length; fix it once, here
+        return Vectors.normalise(v);   // make it unit length
     }
 
-    /** Asks the ranking model which candidates are the same object as the source. Throws on any failure. */
+    /** asks the AI which candidates match the source */
     public List<Ranked> rank(Report source, List<Report> candidates) throws Exception {
         StringBuilder user = new StringBuilder("SOURCE (" + source.type() + "): " + source.canonicalText() + "\nCANDIDATES:\n");
         for (Report c : candidates) user.append("- id ").append(c.id()).append(": ").append(c.canonicalText()).append('\n');
@@ -92,7 +88,7 @@ public final class GeminiClient {
         return parse(content);
     }
 
-    /** Tolerant: strips ``` fences, accepts {"matches":[...]} or a bare array. Throws on anything else. */
+    /** reads the AI's answer */
     static List<Ranked> parse(String content) {
         String s = content.strip();
         if (s.startsWith("```")) s = s.replaceAll("(?s)^```[a-zA-Z]*\\s*|\\s*```$", "");
@@ -102,7 +98,7 @@ public final class GeminiClient {
         for (JsonElement e : arr) {
             JsonObject o = e.getAsJsonObject();
             String reason = o.has("reason") ? o.get("reason").getAsString() : "";
-            if (reason.length() > 255) reason = reason.substring(0, 255);   // fits VARCHAR(255)
+            if (reason.length() > 255) reason = reason.substring(0, 255);   // cut to fit the column
             out.add(new Ranked(o.get("item_id").getAsInt(), o.get("confidence").getAsInt(), reason));
         }
         return out;
@@ -118,7 +114,7 @@ public final class GeminiClient {
                     .build();
             HttpResponse<String> r = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
             int code = r.statusCode();
-            if (code == 429 || code == 503) {   // the provider is rate-limiting us: the governor pauses every caller
+            if (code == 429 || code == 503) {   // rate limited
                 long retryAfterMs = r.headers().firstValue("Retry-After").map(GeminiClient::seconds).orElse(-1L);
                 throw new AiGovernor.RateLimited("HTTP " + code, retryAfterMs);
             }

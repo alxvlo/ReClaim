@@ -12,7 +12,7 @@ public class LogoutServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        req.getSession().invalidate(); // nothing per-user lives in the session any more: it all lives in MySQL
+        req.getSession().invalidate();
         Web.flash(req, "You have been logged out.");
         Web.redirect(req, resp, "/login");
     }

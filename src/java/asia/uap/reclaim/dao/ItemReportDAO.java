@@ -13,29 +13,29 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Item reports in MySQL. Reports are never deleted: "removing" one sets status REMOVED with a reason. */
+/** item reports in MySQL */
 public class ItemReportDAO {
 
     private static final String COLS = "r.item_id, r.reporter_id, r.report_type, r.item_name, r.category, r.description, r.location, "
-            + "r.date_lost_found, r.academic_term, r.status, r.remove_reason, r.is_verified, r.is_flagged, r.flag_reason, "
+            + "r.date_lost_found, r.status, r.remove_reason, r.is_verified, r.is_flagged, r.flag_reason, "
             + "CONCAT(u.first_name, ' ', LEFT(u.last_name, 1), '.') AS short_name, CONCAT(u.first_name, ' ', u.last_name) AS full_name";
     private static final String FROM = " FROM item_reports r JOIN users u ON u.user_id = r.reporter_id";
 
-    /** What the board and the staff and admin lists filter on. Blank text means no filter. */
+    /** the filters for searching reports */
     public static class Query {
-        public String q = "", category = "", status = "", term = "";
+        public String q = "", category = "", status = "";
         public ReportType type;
         public int reporterId;          // 0 = anyone
-        public boolean includeRemoved;  // staff and admin only
+        public boolean includeRemoved;
         public boolean flaggedOnly;
-        public boolean anyWord;         // Smart Search fallback: any word may match, best match first
-        public LocalDate around;        // null = any date, else within 14 days either side
+        public boolean anyWord;         // match any word
+        public LocalDate around;        // null = any date
     }
 
     public int insert(Connection c, int reporterId, ReportType type, String name, String category, String description,
-                      String location, LocalDate date, String term) throws SQLException {
+                      String location, LocalDate date) throws SQLException {
         String sql = "INSERT INTO item_reports (reporter_id, report_type, item_name, category, description, location, "
-                + "date_lost_found, academic_term) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+                + "date_lost_found) VALUES (?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, reporterId);
             ps.setString(2, type.name());
@@ -44,7 +44,6 @@ public class ItemReportDAO {
             ps.setString(5, description);
             ps.setString(6, location);
             ps.setObject(7, date);
-            ps.setString(8, term);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 keys.next();
@@ -62,7 +61,7 @@ public class ItemReportDAO {
         }
     }
 
-    /** Locks the item row until the transaction ends. Only the columns the claim rules and the log line need. */
+    /** gets an item and locks it */
     public ItemReport findForUpdate(Connection c, int id) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT item_id, reporter_id, report_type, item_name, status, is_verified FROM item_reports WHERE item_id = ? FOR UPDATE")) {
@@ -81,25 +80,24 @@ public class ItemReportDAO {
         }
     }
 
-    /** Owner edit. The WHERE clause is the rule: own report, still OPEN. @return rows changed (0 = not allowed) */
+    /** edits an open report of the owner */
     public int update(Connection c, int id, int ownerId, String name, String category, String description, String location,
-                      LocalDate date, String term) throws SQLException {
-        String sql = "UPDATE item_reports SET item_name = ?, category = ?, description = ?, location = ?, date_lost_found = ?, "
-                + "academic_term = ? WHERE item_id = ? AND reporter_id = ? AND status = 'OPEN'";
+                      LocalDate date) throws SQLException {
+        String sql = "UPDATE item_reports SET item_name = ?, category = ?, description = ?, location = ?, date_lost_found = ? "
+                + "WHERE item_id = ? AND reporter_id = ? AND status = 'OPEN'";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, name);
             ps.setString(2, category);
             ps.setString(3, description);
             ps.setString(4, location);
             ps.setObject(5, date);
-            ps.setString(6, term);
-            ps.setInt(7, id);
-            ps.setInt(8, ownerId);
+            ps.setInt(6, id);
+            ps.setInt(7, ownerId);
             return ps.executeUpdate();
         }
     }
 
-    /** Same reporter, type and date, item name equal ignoring case (the column collation), not counting removed reports. */
+    /** checks if the same report was already filed */
     public boolean existsDuplicate(Connection c, int reporterId, ReportType type, String name, LocalDate date, int exceptId)
             throws SQLException {
         String sql = "SELECT 1 FROM item_reports WHERE reporter_id = ? AND report_type = ? AND item_name = ? "
@@ -134,10 +132,7 @@ public class ItemReportDAO {
                 flagged, flagged ? reason : null, flagged ? userId : null, id);
     }
 
-    /**
-     * Keyword search uses the FULLTEXT index (every word must start a word in the name, description or location).
-     * Words under 3 characters are below InnoDB's index minimum, so a query containing one falls back to LIKE.
-     */
+    /** searches reports by keyword */
     public Page<ItemReport> search(Connection c, Query f, TableParams t) throws SQLException {
         StringBuilder where = new StringBuilder(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
@@ -146,7 +141,6 @@ public class ItemReportDAO {
         if (f.type != null) { where.append(" AND r.report_type = ?"); args.add(f.type.name()); }
         if (!f.category.isEmpty()) { where.append(" AND r.category = ?"); args.add(f.category); }
         if (!f.status.isEmpty()) { where.append(" AND r.status = ?"); args.add(f.status); }
-        if (!f.term.isEmpty()) { where.append(" AND r.academic_term = ?"); args.add(f.term); }
         if (f.flaggedOnly) where.append(" AND r.is_flagged = 1");
         if (f.around != null) {
             where.append(" AND r.date_lost_found BETWEEN ? AND ?");
@@ -154,10 +148,10 @@ public class ItemReportDAO {
             args.add(java.sql.Date.valueOf(f.around.plusDays(14)));
         }
         String[] words = f.q.replaceAll("[^\\p{L}\\p{N}]+", " ").trim().split(" ");
-        String relevance = null;   // anyWord: the boolean query, which also orders the rows
+        String relevance = null;   // query used to sort by match
         if (f.anyWord) {
             StringBuilder any = new StringBuilder();
-            for (String w : words) if (w.length() >= 3) any.append(w).append("* ");   // shorter words are not indexed
+            for (String w : words) if (w.length() >= 3) any.append(w).append("* ");   // short words are skipped
             if (any.length() > 0) {
                 relevance = any.toString().trim();
                 where.append(" AND MATCH(r.item_name, r.description, r.location) AGAINST (? IN BOOLEAN MODE)");
@@ -222,7 +216,6 @@ public class ItemReportDAO {
         r.setDescription(rs.getString("description"));
         r.setLocation(rs.getString("location"));
         r.setDateLostFound(rs.getObject("date_lost_found", LocalDate.class));
-        r.setTerm(rs.getString("academic_term"));
         r.setStatus(rs.getString("status"));
         r.setRemoveReason(rs.getString("remove_reason"));
         r.setVerified(rs.getBoolean("is_verified"));

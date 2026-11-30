@@ -3,7 +3,7 @@ package asia.uap.reclaim.model;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A claim explanation as typed: the private detail only the owner would know. */
+/** the claim form */
 public class ClaimForm {
 
     private final String explanation;

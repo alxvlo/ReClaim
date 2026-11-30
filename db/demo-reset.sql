@@ -1,19 +1,6 @@
--- Puts the live-demo items back to where the demo script (docs/demo-script.md) starts, after a rehearsal, WITHOUT touching the AI results
--- (embeddings and match suggestions), so no AI call is needed to get ready again.
---
--- What it changes, and nothing else:
---   1. Deletes the claims on the demo FOUND report "silver calculator with a name written in marker on the back"
---      (the same thing the app does when a student cancels a claim).
---   2. Sets that report back to OPEN and not verified.
---   3. Marks the "Black umbrella" LOST reports the demo student filed on stage as REMOVED (soft delete, reason kept),
---      so the same umbrella can be filed again the same day.
--- It never deletes a report or a user, and keeps every activity_logs row (the log is the history).
--- It is safe to run twice, and on a database without the demo data it changes nothing.
---
--- Escriva (server):  mysql -u <mysql-login> -p reclaim < demo-reset.sql
--- Local (PowerShell): & "C:\Program Files\MySQL\MySQL Server 26.7\bin\mysql.exe" --commands -u root -p -D reclaim -e "source C:/Users/alxvlo/Documents/NetBeansProjects/ReClaim/db/demo-reset.sql"
--- The last query prints the state to check: one row, status OPEN, verified 0, claims 0, and suggestions above 0
--- when Smart Match was warmed up (docs/demo-setup.md, Step 1).
+-- puts the demo items back to the start, keeps the AI results
+-- run it after each practice run: mysql -u <login> -p reclaim < demo-reset.sql
+-- the last query shows the state to check
 
 SET @student = (SELECT user_id FROM users WHERE email = 'student@reclaim.test');
 SET @staff   = (SELECT user_id FROM users WHERE email = 'staff@reclaim.test');

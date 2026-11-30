@@ -3,7 +3,7 @@ package asia.uap.reclaim.util;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One page of rows plus what a pager needs. Pages are 1-based. */
+/** one page of rows */
 public class Page<T> {
 
     private final List<T> items;
@@ -24,7 +24,7 @@ public class Page<T> {
     public boolean isHasPrev() { return page > 1; }
     public boolean isHasNext() { return page < getPages(); }
 
-    /** Page 1, the current page and two either side, the last page; 0 marks a gap ("..."). At most 9 entries however many pages. */
+    /** the page numbers for the pager, 0 is a gap */
     public List<Integer> getPageNumbers() {
         List<Integer> n = new ArrayList<>();
         int last = getPages();

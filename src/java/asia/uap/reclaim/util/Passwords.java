@@ -7,7 +7,7 @@ import java.util.Base64;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
-/** PBKDF2-HMAC-SHA256, stored as "iterations:base64salt:base64hash". JDK only. */
+/** hashes passwords */
 public final class Passwords {
 
     private static final int ITER = 210_000, SALT_BYTES = 16, KEY_BITS = 256;
@@ -26,14 +26,14 @@ public final class Passwords {
         try {
             String[] parts = stored.split(":");
             int iterations = Integer.parseInt(parts[0]);
-            // The hash can arrive in a client cookie, so its cost factor is not trusted: a forged huge one would pin a thread.
+            // limit the iterations
             if (iterations < 1 || iterations > ITER) return false;
             Base64.Decoder b64 = Base64.getDecoder();
             byte[] expected = b64.decode(parts[2]);
             byte[] actual = derive(password, b64.decode(parts[1]), iterations);
             return MessageDigest.isEqual(expected, actual);
         } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException e) {
-            return false; // malformed stored hash
+            return false; // bad hash
         }
     }
 

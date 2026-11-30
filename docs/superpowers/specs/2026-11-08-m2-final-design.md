@@ -40,20 +40,25 @@ Written before implementation. "Jar A/B" are separate cookie jars. Roles are see
 2. No servlet, filter or JSP reads or writes `reclaim_acct`; no response sets it. `SessionData` and `SeedData` no longer exist. Source check, runs with `-FilesOnly`.
 3. Passwords are stored as PBKDF2 strings in `users.password_hash`; the plain password appears nowhere in the DB.
 4. With MySQL stopped, `GET /login` is 200 and a login attempt shows a friendly error page, not a stack trace (status 503).
+   Changed on 2026-11-30, see 2026-11-30-prof-feedback-fixes.md.
 
 **Access control**
 5. Logged out, `/app/*`, `/staff/*` and `/admin/*` are 302 to `/login`.
 6. A Student gets 403 on every `/staff/*` and `/admin/*` URL. Staff gets 403 on `/admin/*`. Admin gets 403 on `/staff/claims/decide` and on `/staff/reports/verify` (admins do not decide claims).
 7. Admin gets 403 on `POST /app/reports/new` (admins do not file reports). The navbar and each page show only links the role may use (Student sees no Staff or Admin links, and so on).
+   Changed on 2026-11-30, see 2026-11-30-prof-feedback-fixes.md.
 8. A suspended account cannot log in ("account suspended"), and an already logged-in session of a user suspended mid-session is redirected to `/login` on its next request.
 9. Every POST without a valid `_csrf` token is 403 and changes nothing.
 
 **Reports**
 10. The owner can edit their own report while OPEN; another student gets 403 or "not found" for the same URL. After the report is CLAIMED the owner cannot edit it.
 11. Deleting a report is a soft delete: it requires a reason of at least 5 characters, sets `REMOVED`, disappears from the board, still shows to staff and admin, and writes an activity-log row with the reason. No `DELETE FROM item_reports` exists in the code.
+   Changed on 2026-11-30, see 2026-11-30-prof-feedback-fixes.md.
 12. A report has an academic term (for example `2026-2027 Term 1`), shown on the item page and filterable on the board.
+   Changed on 2026-11-30, see 2026-11-30-prof-feedback-fixes.md.
 13. "My Reports" lists only the signed-in user's reports.
 14. Board: `?q=`, `type`, `category`, `status` and `page` combine; pagination shows 10 per page; keyword search uses FULLTEXT, not `LIKE '%x%'`. A search for a word in the description (not the name) finds the item.
+   Changed on 2026-11-30, see 2026-11-30-prof-feedback-fixes.md.
 14a. (Added 2026-11-09 after the user saw the board scroll sideways: 1,134 reports gave a pager row of 114 links.) Every pager stays one short row however many pages there are: at most 11 entries (Previous, page 1, a gap, the current page and two on each side, a gap, the last page, Next). From any page, the first, the last and the neighbouring pages are one click away. On a narrow screen the row wraps instead of scrolling sideways.
 
 **Claims**
@@ -69,6 +74,7 @@ Written before implementation. "Jar A/B" are separate cookie jars. Roles are see
 **Admin and audit**
 23. Admin can create a Staff or Admin account, edit names and role, and suspend and reactivate any account except their own. No `DELETE FROM users` exists in the code.
 24. Admin account list, report list and activity log are paginated (10 per page), sortable by clicking column headers, filterable, and show names, not ids.
+   Changed on 2026-11-30, see 2026-11-30-prof-feedback-fixes.md.
 25. Every state change writes one activity-log row on the same transaction: register, create/update/remove report, create/update/cancel claim, verify/unverify, approve/reject (including auto-reject), suspend/reactivate. If the log insert fails the change rolls back.
 26. Any signed-in student can flag a report as abusive with a reason; staff see flagged reports first in their list and can clear the flag. A flag is logged.
 
@@ -94,6 +100,7 @@ F8. All 10 `FailureSelfTest` checks still pass against the copied code.
 F9. The outbound request body contains no user name, email or id: capture a request from a report filed by "Smoke Tester" and assert none of those strings appears.
 F10. Suggestions are written for both reports of a pair; re-running match for the same pair leaves one row, not two.
 F11. A student sees suggestions only for their own reports; staff see any. A student requesting another student's `/app/matches?itemId=` gets 403.
+Changed on 2026-11-30, see 2026-11-30-prof-feedback-fixes.md.
 F12. The match panel renders an AI reason of `<img src=x onerror=alert(1)>` as text. (Fake server returns it.)
 F13. With the AI key missing or invalid, filing a report, searching, claiming and deciding all work, and the item page has no match panel and no error.
 
@@ -121,12 +128,14 @@ E10 (added 2026-11-09, approved in chat: "proceed with both fixes"). The latency
 The user asked for the AI to be an obvious feature with its own tab, not hidden in menus: a student describes an item (what, where, when) and gets the reports that match. It must not run into the usage limit. Option A: one embedding call per search, compared locally with the vectors already stored for each report, and no ranking call. The text sent to the AI is built in `Report` (the PII boundary) from what the student typed.
 
 S1. Every signed-in role sees a "Smart Search" tab in the navbar that links to `/app/search`, and the board has a "describe it" box that submits to `/app/search`. This holds with or without an AI key.
+Changed on 2026-11-30, see 2026-11-30-prof-feedback-fixes.md.
 S2. With AI on, `/app/search?text=…&type=LOST` makes exactly one embedding request and no ranking request. It lists OPEN reports of the opposite type that have a vector, closest first, each with a "% match". A report of the searcher's own type is never listed.
 S3. Repeating the same search (same text and place) makes no AI request and gives the same first result (an in-memory cache keyed by embedding model and text).
 S4. With no AI key, an invalid key, a refused call or a failed call, the page is still 200 with no error text. It shows keyword matches for the description (any word, best first) under a note that says they are keyword matches.
 S5. The search uses AI only while `daily.cap - callsToday` is above `search.reserve` (default 20), so searches cannot use up the budget that matching new reports needs. At or below that it falls back as in S4 and makes no AI request.
 S6. A date ("when") keeps only reports dated within 14 days either side. An empty description shows the form and makes no AI request. A description over 500 characters is refused with a message and makes no AI request.
 S7. The results page offers "File it as a report" (not for admins), which opens the report form with the type, description, place and date already filled in.
+Changed on 2026-11-30, see 2026-11-30-prof-feedback-fixes.md.
 S8. F9 covers the search too: no searcher's name or email appears in any outbound AI request.
 
 **UI pass (added 2026-11-10, chosen by an ADHD pass; user picked "all four" in chat)**

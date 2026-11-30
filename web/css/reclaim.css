@@ -1,4 +1,4 @@
-/* ReClaim theme over Bootstrap 5.3. Navy and gold are a guess, not an official UA&P palette. */
+/* ReClaim theme on top of Bootstrap */
 :root {
     --rc-navy: #1b2a49;
     --rc-navy-dark: #121c33;
@@ -12,7 +12,7 @@
     --bs-link-color-rgb: 27, 42, 73;
     --bs-link-hover-color: var(--rc-navy-dark);
     --bs-link-hover-color-rgb: 18, 28, 51;
-    --bs-secondary-color: #5a6169; /* muted text: Bootstrap's default is 4.2:1 on parchment, this is 5.5:1 */
+    --bs-secondary-color: #5a6169; /* muted text */
 }
 
 h1, h2, h3, h4, h5, h6, .navbar-brand { font-family: Georgia, "Times New Roman", serif; }
@@ -30,7 +30,7 @@ h1, h2, h3, h4, h5, h6, .navbar-brand { font-family: Georgia, "Times New Roman",
 
 .role-badge { background-color: var(--rc-gold) !important; color: var(--rc-navy); }
 
-/* Smart Search: gold on navy so the AI entry points stand out without a new colour. */
+/* Smart Search badge and box */
 .ai-badge { background-color: var(--rc-gold); color: var(--rc-navy); }
 .ai-box { border: 2px solid var(--rc-gold); }
 
@@ -54,19 +54,19 @@ h1, h2, h3, h4, h5, h6, .navbar-brand { font-family: Georgia, "Times New Roman",
     box-shadow: 0 0 0 .2rem rgba(201, 164, 92, .35);
 }
 
-/* ---- UI pass 2026-11-10 (spec U1 to U7) ---- */
+/* ---- more styles ---- */
 :root { --rc-lost: #9b2226; --rc-rule: #ddd3bb; }
 
 .navbar-reclaim .navbar-toggler { border-color: rgba(201, 164, 92, .6); }
 .navbar-reclaim .nav-link.active { box-shadow: inset 0 -2px 0 var(--rc-gold); }
 
-/* Numbers line up in tables, badges and card footers. */
+/* numbers line up */
 .table, .badge, .card-footer, .tag-ref { font-variant-numeric: tabular-nums; }
 
-/* Board cards are drawn as accession tags: reports have no photos, so type, category mark and number carry them. */
+/* board cards look like tags */
 .tag { position: relative; border-left: 4px solid var(--rc-navy); }
 .tag[data-type="LOST"] { border-left: 4px dashed var(--rc-lost); }
-.tag::before { /* the punched hole */
+.tag::before { /* hole in the tag */
     content: ""; position: absolute; top: .7rem; right: .7rem; width: .8rem; height: .8rem;
     border-radius: 50%; background: var(--rc-parchment); box-shadow: inset 0 0 0 2px var(--rc-gold);
 }
@@ -95,14 +95,14 @@ h1, h2, h3, h4, h5, h6, .navbar-brand { font-family: Georgia, "Times New Roman",
 .tag[data-cat="Jewelry"] { --mark: "Jw"; }
 .tag[data-cat="Others"] { --mark: "Ot"; }
 
-/* A status other than OPEN is inked on like a stamp. */
+/* status stamp */
 .stamp {
     display: inline-block; background: transparent; color: var(--rc-navy); border: 3px double currentColor;
     font-family: Georgia, "Times New Roman", serif; letter-spacing: .12em; transform: rotate(-4deg);
 }
 .stamp[data-status="RETURNED"] { color: var(--rc-lost); }
 
-/* Custody rail on a FOUND item: vertical on a phone, a row from md up. */
+/* steps for a found item */
 .custody-rail { counter-reset: step; display: flex; flex-direction: column; gap: 1rem; margin: 0; padding: 0; list-style: none; }
 .rail-step { counter-increment: step; position: relative; padding-left: 2.6rem; min-height: 2rem; }
 .rail-step::before {

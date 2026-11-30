@@ -3,7 +3,7 @@ package asia.uap.reclaim.model;
 public enum ReportType {
     LOST, FOUND;
 
-    /** @return null for blank or unknown text */
+    /** turns text into a type, null if unknown */
     public static ReportType parse(String s) {
         try {
             return s == null || s.isEmpty() ? null : valueOf(s);

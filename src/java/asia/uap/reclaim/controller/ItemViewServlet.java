@@ -17,7 +17,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** The item page. The servlet decides which buttons apply; each POST handler checks the same rules again. */
+/** The item page. */
 @WebServlet("/app/items/view")
 public class ItemViewServlet extends HttpServlet {
 
@@ -34,17 +34,17 @@ public class ItemViewServlet extends HttpServlet {
                 return;
             }
             boolean owner = item.getReporterId() == me.getId();
-            boolean staff = me.isStaff(), admin = me.isAdmin(), student = me.isStudent();
+            boolean staff = me.isStaff(), student = me.isStudent();
             boolean open = "OPEN".equals(item.getStatus()), removed = item.isRemoved();
             boolean found = item.getType() == ReportType.FOUND;
 
             req.setAttribute("item", item);
             req.setAttribute("canEdit", owner && open);
-            req.setAttribute("canRemove", !removed && ((owner && open) || staff || admin));
+            req.setAttribute("canRemove", !removed && ((owner && open) || staff));
             req.setAttribute("canFlag", !removed && !item.isFlagged());
             req.setAttribute("canVerify", staff && found && !removed);
             req.setAttribute("canReturn", staff && "CLAIMED".equals(item.getStatus()));
-            req.setAttribute("fullNames", staff || admin);
+            req.setAttribute("fullNames", staff);
             if (student && !owner && found) {
                 req.setAttribute("myClaim", claims.findByItemAndClaimant(c, item.getId(), me.getId()));
                 req.setAttribute("canClaim", open && req.getAttribute("myClaim") == null);

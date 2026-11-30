@@ -4,9 +4,7 @@
 <%@ include file="../includes/header.jsp" %>
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">Lost &amp; Found Board</h1>
-    <c:if test="${role != 'ADMIN'}">
-        <a class="btn btn-primary" href="${ctx}/app/reports/new">Report an item</a>
-    </c:if>
+    <a class="btn btn-primary" href="${ctx}/app/reports/new">Report an item</a>
 </div>
 
 <form method="get" action="${ctx}/app/search" class="card card-body ai-box mb-4">
@@ -19,38 +17,22 @@
 </form>
 
 <form method="get" action="${ctx}/app/board" class="row g-2 mb-4">
-    <div class="col-md-4">
+    <div class="col-md-5">
         <input type="search" class="form-control" name="q" placeholder="Search name, description or location" value="<c:out value='${q}'/>">
     </div>
-    <div class="col-md-2">
+    <div class="col-md-3">
         <select class="form-select" name="type" aria-label="Lost or found">
             <option value="">Lost and found</option>
             <option value="LOST" ${type == 'LOST' ? 'selected' : ''}>Lost only</option>
             <option value="FOUND" ${type == 'FOUND' ? 'selected' : ''}>Found only</option>
         </select>
     </div>
-    <div class="col-md-2">
+    <div class="col-md-3">
         <select class="form-select" name="category" aria-label="Category">
             <option value="">Any category</option>
             <c:forEach var="cat" items="${form.categories}">
                 <option value="<c:out value='${cat}'/>" ${cat == category ? 'selected' : ''}><c:out value="${cat}"/></option>
             </c:forEach>
-        </select>
-    </div>
-    <div class="col-md-2">
-        <select class="form-select" name="term" aria-label="Academic term">
-            <option value="">Any term</option>
-            <c:forEach var="t" items="${form.terms}">
-                <option value="<c:out value='${t}'/>" ${t == term ? 'selected' : ''}><c:out value="${t}"/></option>
-            </c:forEach>
-        </select>
-    </div>
-    <div class="col-md-1">
-        <select class="form-select" name="status" aria-label="Status">
-            <option value="">Any</option>
-            <option value="OPEN" ${status == 'OPEN' ? 'selected' : ''}>Open</option>
-            <option value="CLAIMED" ${status == 'CLAIMED' ? 'selected' : ''}>Claimed</option>
-            <option value="RETURNED" ${status == 'RETURNED' ? 'selected' : ''}>Returned</option>
         </select>
     </div>
     <div class="col-md-1 d-grid">
@@ -61,8 +43,8 @@
 <c:choose>
     <c:when test="${empty pg.items}">
         <p class="text-muted">No reports match your search.</p>
-        <%-- Never a dead end: carry the words into a report or a Smart Search. Someone browsing lost reports has found something. --%>
-        <c:if test="${not empty q and role != 'ADMIN'}">
+        <%-- links to file a report or search --%>
+        <c:if test="${not empty q}">
             <c:set var="mine" value="${type == 'LOST' ? 'FOUND' : 'LOST'}"/>
             <c:url var="fileUrl" value="/app/reports/new"><c:param name="type" value="${mine}"/><c:param name="description" value="${q}"/></c:url>
             <c:url var="askUrl" value="/app/search"><c:param name="type" value="${mine}"/><c:param name="text" value="${q}"/></c:url>
@@ -97,7 +79,6 @@
                         </div>
                         <div class="card-footer small text-muted">
                             <c:out value="${r.dateDisplay}"/><c:if test="${not empty r.location}"> &middot; <c:out value="${r.location}"/></c:if>
-                            &middot; <c:out value="${r.term}"/>
                         </div>
                     </div>
                 </div>

@@ -23,7 +23,7 @@ public class LoginServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         if (Web.user(req) != null) {
-            Web.redirect(req, resp, "/app/board");
+            Web.redirect(req, resp, Web.user(req).getHome());
             return;
         }
         req.getRequestDispatcher("/WEB-INF/pages/login.jsp").forward(req, resp);
@@ -32,7 +32,7 @@ public class LoginServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String email = Web.param(req, "email");
-        String password = Web.param(req, "password"); // registration trims it too
+        String password = Web.param(req, "password");
         User user;
         try (Connection c = Db.connect()) {
             user = users.findByEmail(c, email);
@@ -41,9 +41,9 @@ public class LoginServlet extends HttpServlet {
         }
         String error = null;
         if (user == null || !Passwords.verify(password, user.getPasswordHash())) {
-            error = "Invalid email or password."; // same message for unknown email and wrong password
+            error = "Invalid email or password.";
         } else if (!user.isActive()) {
-            error = "This account is suspended. Contact an administrator."; // only shown once the password was right
+            error = "This account is suspended. Contact an administrator.";
         }
         if (error != null) {
             req.setAttribute("error", error);
@@ -53,12 +53,12 @@ public class LoginServlet extends HttpServlet {
         }
         logIn(req, user);
         Web.flash(req, "Welcome back, " + user.getFirstName() + ".");
-        Web.redirect(req, resp, "/app/board");
+        Web.redirect(req, resp, Web.user(req).getHome());
     }
 
     static void logIn(HttpServletRequest req, User user) {
         req.getSession();
-        req.changeSessionId(); // prevents session fixation; the CSRF token stays with the session
+        req.changeSessionId(); // new session id
         req.getSession().setAttribute("currentUser", new SessionUser(user));
     }
 }

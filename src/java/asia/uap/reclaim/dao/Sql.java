@@ -4,7 +4,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
 
-/** Tiny JDBC helpers shared by the DAOs. */
+/** small JDBC helpers */
 final class Sql {
 
     private Sql() {}
@@ -13,7 +13,7 @@ final class Sql {
         for (int i = 0; i < args.size(); i++) ps.setObject(i + 1, args.get(i));
     }
 
-    /** "%text%" for LIKE, with the LIKE wildcards in the text escaped. */
+    /** makes "%text%" for LIKE */
     static String like(String text) {
         return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }

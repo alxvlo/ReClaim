@@ -1,11 +1,6 @@
-# Milestone 2 smoke check: docs/superpowers/specs/2026-11-08-m2-final-design.md against a running Tomcat + MySQL.
+# Smoke checks against a running Tomcat and MySQL
 # Usage: pwsh scripts/smoke-m2.ps1 [-BaseUrl http://localhost:8080/ReClaim] [-FilesOnly]
-# -FilesOnly runs only the source-tree checks (no server needed).
-# The Final (F7, F9-F13) writes <TomcatConf>\smartmatch.properties pointing at a fake AI server on 127.0.0.1:18089 and removes it afterwards
-# (an existing file is put back). No real key is used or needed.
-# Folds in the M1 checks that still hold (numbers like "M1-6"); M1 criteria 15-19 (session/cookie storage) are retired.
-# The evaluation-run checks (E1-E4, E9, the web half of E6, F15) are retired with the run itself (spec, "Simplification pass").
-# Every POST gets a CSRF token automatically unless the form already carries a _csrf key.
+# -FilesOnly runs only the source checks, no server needed
 param([string]$BaseUrl = "http://localhost:8080/ReClaim", [switch]$FilesOnly,
       [string]$TomcatConf = "C:\Users\alxvlo\Downloads\apache-tomcat-9.0.121\conf")
 
@@ -74,7 +69,7 @@ function Login([string]$jar, [string]$mail, [string]$pw = "password123") {
     Req $jar POST "/login" @{ email = $mail; password = $pw }
 }
 
-# A fresh registered student in its own jar.
+# Registers a new student
 function Student([string]$tag, [string]$first = "Smoke", [string]$last = "Tester") {
     $j = Jar $tag
     $mail = "$tag$stamp@example.com"
@@ -82,18 +77,16 @@ function Student([string]$tag, [string]$first = "Smoke", [string]$last = "Tester
     [pscustomobject]@{ Jar = $j; Email = $mail }
 }
 
-function FileReport([string]$jar, [string]$name, [string]$date, [string]$type = "LOST", [string]$desc = "", [string]$term = "") {
-    $f = @{ type = $type; itemName = $name; category = "Bags"; description = $(if ($desc) { $desc } else { "smoke $name" })
+function FileReport([string]$jar, [string]$name, [string]$date, [string]$type = "LOST", [string]$desc = "") {
+    Req $jar POST "/app/reports/new" @{ type = $type; itemName = $name; category = "Bags"; description = $(if ($desc) { $desc } else { "smoke $name" })
             location = "Gate"; dateLostFound = $date }
-    if ($term) { $f.term = $term }
-    Req $jar POST "/app/reports/new" $f
 }
 
 function ItemId($r) { if ($r.Location -match "id=(\d+)") { [int]$Matches[1] } else { 0 } }
 
 function HitList($hits) { ($hits | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ", " }
 
-# U1: the toggler's target is a collapse element, and the Smart Search link and "Signed in as" come after it inside the navbar.
+# navbar link order
 function NavCollapses([string]$body) {
     if ($body -notmatch '(?s)<nav\b.*?</nav>') { return $false }
     $nav = $Matches[0]
@@ -104,7 +97,7 @@ function NavCollapses([string]$body) {
     $at = $m.Index
     ($nav.IndexOf("/app/search") -gt $at) -and ($nav.IndexOf("Signed in as") -gt $at)
 }
-# U2/U3: the label of the one step marked aria-current="step", and whether a text sits inside the rail.
+# current step in the progress rail
 function RailStep([string]$body) {
     $n = ([regex]::Matches($body, 'aria-current="step"')).Count
     if ($n -ne 1) { return "<$n current steps>" }
@@ -112,7 +105,7 @@ function RailStep([string]$body) {
 }
 function InRail([string]$body, [string]$text) { ($body -match '(?s)<ol class="custody-rail.*?</ol>') -and $Matches[0].Contains($text) }
 
-# ---- Source-tree checks (no server needed) ------------------------------------------------------
+# ---- Source checks ----
 $jsps = @(Get-ChildItem (Join-Path $root "web") -Recurse -Filter *.jsp)
 $java = @(Get-ChildItem (Join-Path $root "src\java") -Recurse -Filter *.java)
 $webAndSrc = @($jsps) + @($java)
@@ -128,17 +121,17 @@ Check "M1-23 found both servlets" ($servlets.Count -eq 2) "found $($servlets.Cou
 $hits = $servlets | Select-String -Pattern 'errors\.add\('
 Check "M1-23 no errors.add in Register/ReportForm servlets" (-not $hits) (HitList $hits)
 
-# M2-2: session/cookie storage is gone
+# no session storage
 $hits = $webAndSrc | Select-String -Pattern 'reclaim_acct|SessionData|SeedData'
 Check "M2-2 no reclaim_acct, SessionData or SeedData left" (-not $hits) (HitList $hits)
-# M2-11, M2-23: nothing is ever hard-deleted
+# no hard deletes
 $hits = $java | Select-String -Pattern 'DELETE\s+FROM\s+(item_reports|users)\b' -CaseSensitive:$false
 Check "M2-11/23 no DELETE FROM item_reports or users" (-not $hits) (HitList $hits)
-# M2-14: board search uses FULLTEXT
+# board search uses FULLTEXT
 $hits = $java | Select-String -Pattern '\bMATCH\s*\([^)]*\)\s*AGAINST' -CaseSensitive:$false
 Check "M2-14 board search uses FULLTEXT MATCH ... AGAINST" ([bool]$hits) "no MATCH(...) AGAINST found"
 
-# F1: remote AI only (adviser rule): no model runtime anywhere, and the example config has no local AI endpoint
+# no local AI model
 $runtime = 'langchain4j|onnx|\bdjl\b|minilm|ollama|llama\.cpp|tensorflow'
 $libHits = Get-ChildItem (Join-Path $root "web\WEB-INF\lib") -Filter *.jar | Where-Object { $_.Name -match $runtime }
 $srcHits = $java | Select-String -Pattern $runtime -CaseSensitive:$false
@@ -147,34 +140,32 @@ $exFile = Join-Path $root "smartmatch.properties.example"
 $exLines = if (Test-Path $exFile) { Get-Content $exFile | Where-Object { $_ -notmatch '^\s*#' } } else { @() }
 Check "F1 smartmatch.properties.example exists, with no localhost AI endpoint" ((Test-Path $exFile) -and -not ($exLines -match 'localhost|127\.0\.0\.1|ollama')) "missing or points at localhost"
 
-# E5: the evaluation (indeed the whole smartmatch package) never reaches the database layer, so it cannot touch real reports
+# smartmatch stays away from the database layer
 $pipe = @($java | Where-Object { $_.DirectoryName -like '*\smartmatch' })
 $hits = $pipe | Select-String -Pattern 'reclaim\.dao|\bDb\.|java\.sql'
 Check "E5 the smartmatch package (evaluation included) imports nothing from dao, Db or java.sql" ($pipe.Count -gt 0 -and -not $hits) (HitList $hits)
-# P2: one class talks to the AI (RateMyProfessor style): GeminiClient is the only source file that makes HTTP requests
+# only GeminiClient makes HTTP requests
 $gone = @("EmbeddingProvider", "RankingProvider", "OpenAiCompat", "CompatEmbeddingProvider", "CompatRankingProvider", "EvalRunner", "EvalRun") |
     Where-Object { Test-Path (Join-Path $root "src\java\asia\uap\reclaim\smartmatch\$_.java") }
 Check "P2/P3 the provider interfaces, their Compat classes, EvalRunner and EvalRun are gone" (-not $gone) ($gone -join ", ")
 $http = @($java | Select-String -Pattern 'java\.net\.http|HttpURLConnection' -List | ForEach-Object { $_.Path | Split-Path -Leaf })
 Check "P2 GeminiClient.java is the only source file that makes HTTP requests" ($http.Count -eq 1 -and $http[0] -eq "GeminiClient.java") ($http -join ", ")
-# P1: no service layer for the core (RateMyProfessor style): servlets call the DAOs and run each change with its log row in one Db.tx.
-# SmartMatchService, the background matcher, is the only class left in service.
+# servlets call the DAOs, no service layer
 $svcFiles = @(Get-ChildItem (Join-Path $root "src\java\asia\uap\reclaim\service") -Filter *.java | ForEach-Object Name)
 $hits = $java | Select-String -Pattern '\b(ReportService|ClaimService|AccountService)\b'
 Check "P1 service holds only SmartMatchService.java, and no source mentions ReportService, ClaimService or AccountService" `
     (($svcFiles -join ",") -eq "SmartMatchService.java" -and -not $hits) "service: $($svcFiles -join ', '); $(HitList $hits)"
-# P5: transactions written out as in the course's bobbit PostThread: no Db.tx helper and no DbException, and every servlet that writes
-# an activity-log row opens the transaction itself (setAutoCommit(false)), commits, and rolls back on failure.
+# servlets write their own transactions
 $hits = $java | Select-String -Pattern '\bDb\.tx\b|\bDbException\b'
 $writers = @($java | Where-Object { $_.DirectoryName -like '*\controller' -and (Select-String -Path $_.FullName -Pattern 'log\.insert\(' -Quiet) })
 $missing = @($writers | Where-Object { -not ((Select-String -Path $_.FullName -Pattern 'setAutoCommit\(false\)' -Quiet) -and
     (Select-String -Path $_.FullName -Pattern '\.commit\(\)' -Quiet) -and (Select-String -Path $_.FullName -Pattern 'Db\.rollback\(' -Quiet)) })
 Check "P5 no Db.tx or DbException; each of the $($writers.Count) servlets that write a log row calls setAutoCommit(false), commit() and Db.rollback() itself" `
     (-not $hits -and $writers.Count -ge 6 -and -not $missing) "$(HitList $hits) missing in: $($missing.Name -join ', ')"
-# P4: one baseUrl and one apiKey for both models; the retired keys are gone from the example
+# one baseUrl and one apiKey
 Check "P4 the example config has baseUrl= and apiKey=, and no embed/rank baseUrl or apiKey, rank.jsonMode or eval.live.reserve" `
     (($exLines -match '^baseUrl=') -and ($exLines -match '^apiKey=') -and -not ($exLines -match '^(embed|rank)\.(baseUrl|apiKey)=|^rank\.jsonMode=|^eval\.live\.reserve=')) ""
-# OS1 to OS3: the OpenShift deploy (spec 2026-11-30-openshift-deploy-design.md). The WAR is built inside the OpenShift build, never committed.
+# OpenShift deploy
 $dockerfile = Join-Path $root "Dockerfile"
 $dockerText = if (Test-Path $dockerfile) { Get-Content $dockerfile -Raw } else { "" }
 $wars = @(git -C $root ls-files "*.war")
@@ -192,7 +183,7 @@ Check "OS3 openshift/setenv.sh stops Tomcat when DB_HOST, DB_USER or DB_PASSWORD
 Check "OS6 openshift/setenv.sh keeps the password off the java command line and sets Manila time" `
     ($setenvText -match 'org\.apache\.tomcat\.util\.digester\.PROPERTY_SOURCE=org\.apache\.tomcat\.util\.digester\.EnvironmentPropertySource' -and
      $setenvText -match '-Duser\.timezone=Asia/Manila' -and $setenvText -notmatch '-Ddb\.' -and $setenvText -notmatch 'CATALINA_OPTS=.*DB_PASSWORD') "password may reach CATALINA_OPTS (Tomcat logs it), or no time zone"
-# OS4, OS5: the beginner's setup guide
+# OpenShift setup guide
 $osGuide = Join-Path $root "docs\openshift-setup.md"
 $osGuideText = if (Test-Path $osGuide) { Get-Content $osGuide -Raw } else { "" }
 $osVars = "DB_HOST", "DB_USER", "DB_PASSWORD", "DB_PORT", "DB_NAME"
@@ -210,25 +201,59 @@ Check "OS10 the image builds smartmatch.properties from GEMINI_API_KEY and never
     ($dockerText -match '(?m)^COPY\s+smartmatch\.properties\.example\s' -and $setenvText -match 'GEMINI_API_KEY' -and $setenvText -match '(?m)\}\s*>\s*"?\$\{?CATALINA_BASE[^\r\n]*smartmatch\.properties"?\s*$' -and $setenvText -notmatch '(?m)echo[^\r\n]*GEMINI_API_KEY') "no GEMINI_API_KEY handling, or the key could be echoed"
 Check "OS11 docs/openshift-setup.md puts the AI key in a secret called reclaim-ai, read as GEMINI_API_KEY" `
     ($osGuideText -match 'GEMINI_API_KEY' -and $osGuideText -match 'reclaim-ai' -and $osGuideText -notmatch 'mountPath') "the guide still uses the old file-mount way, or does not name GEMINI_API_KEY"
-# E7: the demo data
+# demo data
 $seedFile = Join-Path $root "db\seed-demo.sql"
 $seedText = if (Test-Path $seedFile) { Get-Content $seedFile -Raw } else { "" }
 $lostRows = [regex]::Matches($seedText, "(?m)^ \(\d+, 'LOST', ").Count
 $foundRows = [regex]::Matches($seedText, "(?m)^ \(\d+, 'FOUND', ").Count
 Check "E7 db/seed-demo.sql inserts 60 LOST and 60 FOUND reports and changes nothing else" `
     ($lostRows -eq 60 -and $foundRows -eq 60 -and $seedText -notmatch '(?im)^\s*(DELETE|DROP|TRUNCATE|UPDATE|ALTER)\b') "lost $lostRows, found $foundRows"
-# E8: the docs say what is built
+# docs
 $docFiles = @("CLAUDE.md", "README.md", "docs\documentation-and-flow.md") | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ }
 $stale = Select-String -Path $docFiles -Pattern 'not built yet|not yet built' -CaseSensitive:$false
 Check "E8 CLAUDE.md, README.md and docs/documentation-and-flow.md do not say the Final is not built" ($docFiles.Count -eq 3 -and -not $stale) (HitList $stale)
 Check "E8 docs/demo-script.md exists (the one stage script)" (Test-Path (Join-Path $root "docs\demo-script.md")) "missing"
 
+# setup is the WAR plus one SQL file
+$wctxFile = Join-Path $root "web\META-INF\context.xml"
+$wctx = if (Test-Path $wctxFile) { Get-Content $wctxFile -Raw } else { "" }
+$appPw = if ($wctx -match 'username="reclaim_app"\s+password="([^"]+)"') { $Matches[1] } else { "" }
+Check "R1b web/META-INF/context.xml defines the jdbc/reclaim pool for reclaim_app, in Manila time" `
+    ($wctx -match 'name="jdbc/reclaim"' -and $wctx -match 'com\.mysql\.cj\.jdbc\.Driver' -and $appPw -ne "" -and $wctx -match 'connectionTimeZone=%2B08:00' -and $wctx -match 'forceConnectionTimeZoneToSession=true') "empty <Context>, or a setting is missing"
+$webXmlText = Get-Content (Join-Path $root "web\WEB-INF\web.xml") -Raw
+Check "R1b web.xml declares the jdbc/reclaim resource-ref" ($webXmlText -match '(?s)<resource-ref>.*?<res-ref-name>jdbc/reclaim</res-ref-name>.*?javax\.sql\.DataSource.*?</resource-ref>') "no <resource-ref> for jdbc/reclaim"
+Check "R1b the MySQL driver jar is inside the WAR (web\WEB-INF\lib)" ([bool](Get-ChildItem (Join-Path $root "web\WEB-INF\lib") -Filter "mysql-connector-j-*.jar")) "no mysql-connector-j jar in web\WEB-INF\lib"
+$installFile = Join-Path $root "db\install.sql"
+$install = if (Test-Path $installFile) { (Get-Content $installFile -Raw) -replace "`r", "" } else { "" }
+$schemaText = (Get-Content (Join-Path $root "db\schema.sql") -Raw) -replace "`r", ""
+$seedMain = (Get-Content (Join-Path $root "db\seed.sql") -Raw) -replace "`r", ""
+Check "R1b db\install.sql is one self-contained file: creates the database and the pool's login with the password context.xml uses, has no SOURCE line, and holds schema.sql and seed.sql word for word" `
+    ($install -match '(?i)CREATE DATABASE IF NOT EXISTS reclaim' -and $install -match "(?i)CREATE USER IF NOT EXISTS 'reclaim_app'" -and $appPw -ne "" -and $install.Contains("'$appPw'") -and
+     $install -match "(?i)GRANT [A-Z, ]+ ON reclaim\.\* TO 'reclaim_app'" -and $install -notmatch '(?im)^\s*(source|\\\.)\s' -and $install.Contains($schemaText.Trim()) -and $install.Contains($seedMain.Trim())) `
+    "missing, out of date with schema.sql or seed.sql (rebuild: setup lines + schema.sql + seed.sql), or the password differs from context.xml"
+Check "R1d the Dockerfile removes the WAR's own META-INF/context.xml, so OpenShift keeps exactly one jdbc/reclaim (its environment-variable pool)" `
+    ($dockerText -match 'rm\s+[^\r\n]*webapps/ROOT/META-INF/context\.xml') "OpenShift would get two pools with the same name"
+
+# dates use the Manila clock
+$hits = $java | Where-Object { $_.DirectoryName -notlike '*\smartmatch' } | Select-String -Pattern 'LocalDate(Time)?\.now\(\s*\)|new Date\(\)|System\.currentTimeMillis'
+Check "R2c no LocalDate.now() without a zone in the site code (outside smartmatch)" (-not $hits) (HitList $hits)
+
+# no academic term
+$termFiles = @($java) + @($jsps) + @(Get-ChildItem (Join-Path $root "db") -Filter *.sql | Where-Object { $_.Name -notlike "migrate-*" })
+$hits = $termFiles | Select-String -Pattern 'academic[_ ]term|getTerms?\b|termFor|defaultTerm|\bterm\b\s*[=,)]' -CaseSensitive:$false
+Check "R4a no academic term in the Java, JSPs or db\*.sql (only db\migrate-*.sql may name the column)" (-not $hits) (HitList $hits)
+Check "R4c db\migrate-2026-11-30.sql drops the column from an existing database" `
+    ((Test-Path (Join-Path $root "db\migrate-2026-11-30.sql")) -and (Get-Content (Join-Path $root "db\migrate-2026-11-30.sql") -Raw) -match '(?i)ALTER TABLE item_reports DROP COLUMN academic_term') "missing"
+
+# admin has no lost and found pages
+$hits = @($java) + @($jsps) | Select-String -Pattern '/admin/(reports|claims)\b'
+$gonePages = @("admin_claims.jsp") | Where-Object { Test-Path (Join-Path $root "web\WEB-INF\pages\$_") }
+Check "R6b no /admin/reports or /admin/claims URL in the code, and admin_claims.jsp is gone" (-not $hits -and -not $gonePages) "$(HitList $hits) $($gonePages -join ', ')"
+
 if ($FilesOnly) { Finish }
 
-# ---- HTTP checks --------------------------------------------------------------------------------
-# Every report the checks below file would be matched through <tomcat>\conf\smartmatch.properties. A real key there means real
-# provider calls (and real free-tier quota) for throwaway reports, and a backlog that makes the Smart Match checks time out.
-# So the real file is moved aside before the first request and put back at the end (and by the finally below if the script dies).
+# ---- HTTP checks ----
+# real smartmatch.properties is moved aside during the run
 $aiConf = Join-Path $TomcatConf "smartmatch.properties"
 $aiBackup = "$aiConf.smoke-backup"
 if (Test-Path $aiBackup) {
@@ -246,7 +271,7 @@ $tomorrow = (Get-Date).AddDays(1).ToString("yyyy-MM-dd")
 $signedIn = 'Signed in as[\s\S]{0,200}Smoke Tester[\s\S]{0,200}Student'
 $pages = [ordered]@{}
 
-# M1-1, M1-2, M2-5. Logged out
+# Logged out
 $a = Jar "a"
 $r = Req $a GET "/app/board"
 Check "M1-1 logged-out board redirects to login" ($r.Code -eq 302 -and $r.Location -match "/ReClaim/login") "got $($r.Code) $($r.Location)"
@@ -259,7 +284,7 @@ $pages["login"] = $r.Body
 Check "M1-2 login page has form" ($r.Code -eq 200 -and $r.Body -match 'name="password"') "got $($r.Code)"
 $pages["register"] = (Req (Jar "x") GET "/register").Body
 
-# M1-4, M1-20, M1-24. Register, signed-in line
+# Register, signed-in line
 $email = "smoke$stamp@example.com"
 $r = Register $a $email "Smoke" "Tester" $pw
 Check "M1-4 register redirects to board" ($r.Code -eq 302 -and $r.Location -match "/app/board") "got $($r.Code) $($r.Location)"
@@ -271,7 +296,7 @@ Check "M1-20 page after registering shows full name and Student badge" `
 Check "M1-24 board shows Signed in as, name and role" ($r.Body -match $signedIn) "pattern not found"
 Check "U1 navbar links fold behind a toggler (collapse element holds Smart Search and Signed in as)" (NavCollapses $r.Body) ""
 
-# M1-6, M1-25, M1-9, M1-10, M1-21. File a report (PRG), then view it
+# File a report, then view it
 $r = Req $a POST "/app/reports/new" @{ type = "LOST"; itemName = "Casio scientific calculator"; category = "Electronics"
     description = "Silver, name in marker <script>alert(1)</script>"; location = "Room 304"; dateLostFound = $today }
 Check "M1-6 report POST redirects (PRG)" ($r.Code -eq 302 -and $r.Location -match "items/view\?id=(\d+)") "got $($r.Code) $($r.Location)"
@@ -292,14 +317,14 @@ Check "M1-24 item page shows Signed in as, name and role" ($item.Body -match $si
 $r = Req $a GET "/app/items/view?id=999999"
 Check "M1-9 unknown item is 404" ($r.Code -eq 404) "got $($r.Code)"
 
-# M1-6, 7, 8. Search and validation
+# Search and validation
 $r = Req $a GET "/app/board?q=casio"
 Check "M1-6 board search finds report" ($r.Body -match "Casio scientific calculator") "not found"
 $ref = $id.ToString("0000")
 Check "U7 board card shows the reference No. $ref" ($r.Body -match "No\.(?:&nbsp;|\s)+$ref(?!\d)") ""
 $r = Req $a GET "/app/board?q=zzzz-nothing"
 Check "M1-7 non-matching search excludes it" ($r.Body -notmatch "Casio scientific calculator" -and $r.Body -match "No reports match") ""
-# U4: an empty search offers to file it (words carried over) and to ask Smart Search.
+# empty search offers to file a report
 function Href([string]$body, [string]$path) { if ($body -match "href=""([^""]*$([regex]::Escape($path))\?[^""]*)""") { $Matches[1] -replace '&amp;', '&' } else { "" } }
 $nq = "zzqnothing$stamp"
 $r = Req $a GET "/app/board?q=$nq"
@@ -318,7 +343,7 @@ $r = Req $a GET "/app/reports/new"
 $pages["report form"] = $r.Body
 Check "M1-24 report form shows Signed in as, name and role" ($r.Body -match $signedIn) "pattern not found"
 
-# M1-22. Boundaries
+# Boundaries
 $r = FileReport $a ("x" * 101) $today
 Check "M1-22 item name of 101 characters rejected" ($r.Code -eq 200 -and $r.Body -match "100 characters or fewer") "got $($r.Code)"
 $r = FileReport $a ("y" * 100) $today
@@ -326,7 +351,7 @@ Check "M1-22 item name of 100 characters accepted" ($r.Code -eq 302) "got $($r.C
 $r = FileReport $a "Future$stamp" $tomorrow
 Check "M1-22 future date rejected" ($r.Code -eq 200 -and $r.Body -match "future") "got $($r.Code)"
 
-# M1-26. Duplicate reports
+# Duplicate reports
 $dup = "Dupe$stamp"
 $r = FileReport $a $dup $today
 Check "M1-26 first filing accepted" ($r.Code -eq 302) "got $($r.Code)"
@@ -339,7 +364,7 @@ Check "M1-26 same report on another date accepted" ($r.Code -eq 302) "got $($r.C
 $r = FileReport $a $dup $today "FOUND"
 Check "M1-26 same item filed as the other type accepted" ($r.Code -eq 302) "got $($r.Code)"
 
-# M1-11, M1-25, M1-3, M1-16. Logout and back in
+# Logout and back in
 $r = Req $a POST "/logout"
 Check "M1-11 logout redirects" ($r.Code -eq 302) "got $($r.Code)"
 $r = Req $a GET "/app/board"
@@ -358,7 +383,7 @@ Check "M1-25 login shows a Welcome back toast once" `
 $r = Req $a GET "/app/board?q=casio"
 Check "M1-16 report survives logout and login" ($r.Body -match "Casio scientific calculator") "not on board"
 
-# M1-5. Duplicate accounts
+# Duplicate accounts
 $r = Register (Jar "dup1") $email "Dup" "Licate" $pw
 Check "M1-5 duplicate email rejected" ($r.Code -eq 200 -and $r.Body -match "already registered") "got $($r.Code)"
 $r = Register (Jar "dup2") $email.ToUpper() "Dup" "Licate" $pw
@@ -366,7 +391,7 @@ Check "M1-5 duplicate email differing in case rejected" ($r.Code -eq 200 -and $r
 $r = Register (Jar "dup3") "STUDENT@reclaim.test" "Dup" "Demo" $pw
 Check "M1-5 demo email rejected" ($r.Code -eq 200 -and $r.Body -match "already registered") "got $($r.Code)"
 
-# M1-20, 22, 29. Name and password rules
+# Name and password rules
 $f = Jar "f"
 $blank = "blank$stamp@example.com"
 $r = Register $f $blank "Blank" "" $pw
@@ -391,7 +416,7 @@ Req $j POST "/logout" | Out-Null
 $r = Login $j $sp "spaced123"
 Check "M1-29 login with the spaces left off" ($r.Code -eq 302) "got $($r.Code)"
 
-# M1-27, M1-12
+# Stylesheet and page access
 $r = Req $a GET "/css/reclaim.css"
 Check "M1-27 stylesheet is served" ($r.Code -eq 200) "got $($r.Code)"
 $unlinked = @($pages.Keys | Where-Object { $pages[$_] -notmatch 'css/reclaim\.css' })
@@ -404,14 +429,14 @@ Check "M1-9 seeded item 1 opens by id" ($r.Code -eq 200 -and $r.Body -match "blu
 # ================= Milestone 2 =================
 $sj = Jar "staff"; $dj = Jar "admin"
 Login $sj "staff@reclaim.test" | Out-Null
-Login $dj "admin@reclaim.test" | Out-Null
+$adminLogin = Login $dj "admin@reclaim.test"
 
-# M2-1. Persistence is shared: user B sees user A's report
+# User B sees user A's report
 $b = Student "b"
 $r = Req $b.Jar GET "/app/board?q=casio"
 Check "M2-1 another user sees jar A's report" ($r.Body -match "Casio scientific calculator") "not visible to user B"
 
-# M2-6, M2-7. Roles and links
+# Roles and links
 $r = Req $b.Jar GET "/staff/reports";  Check "M2-6 student gets 403 on /staff/reports" ($r.Code -eq 403) "got $($r.Code)"
 $r = Req $b.Jar GET "/admin/accounts"; Check "M2-6 student gets 403 on /admin/accounts" ($r.Code -eq 403) "got $($r.Code)"
 $r = Req $sj GET "/admin/accounts";    Check "M2-6 staff gets 403 on /admin/accounts" ($r.Code -eq 403) "got $($r.Code)"
@@ -422,27 +447,46 @@ Check "M2-6 admin gets 403 on verify" ($r.Code -eq 403) "got $($r.Code)"
 $r = Req $dj POST "/app/reports/new" @{ type = "LOST"; itemName = "Admin$stamp"; category = "Bags"; description = "x"; dateLostFound = $today }
 Check "M2-7 admin cannot file a report (POST 403)" ($r.Code -eq 403) "got $($r.Code)"
 $r = Req $dj GET "/app/reports/new";   Check "M2-7 admin cannot open the report form (403)" ($r.Code -eq 403) "got $($r.Code)"
-$sb = (Req $b.Jar GET "/app/board").Body; $ss = (Req $sj GET "/app/board").Body; $sd = (Req $dj GET "/app/board").Body
+$sb = (Req $b.Jar GET "/app/board").Body; $ss = (Req $sj GET "/app/board").Body; $sd = (Req $dj GET "/admin/accounts").Body
 Check "M2-7 student sees no Staff or Admin links" ($sb -notmatch '/staff/' -and $sb -notmatch '/admin/') ""
 Check "M2-7 staff sees Staff links, no Admin links" ($ss -match '/staff/' -and $ss -notmatch '/admin/') ""
-Check "M2-7 admin sees Admin links, no report or claim links" ($sd -match '/admin/' -and $sd -notmatch '/app/reports/new') ""
+# Admin does no lost and found work
+Check "R6c after login an admin lands on /admin/accounts" ($adminLogin.Code -eq 302 -and $adminLogin.Location -match '/admin/accounts$') "got $($adminLogin.Code) $($adminLogin.Location)"
+$front = Req $dj GET "/"
+Check "R6c the site's front door sends an admin to /admin/accounts too, never to a 403 page" ($front.Code -eq 302 -and $front.Location -match '/admin/accounts$') "got $($front.Code) $($front.Location)"
+$nav = if ($sd -match '(?s)<nav\b.*?</nav>') { $Matches[0] } else { "" }
+Check "R6d the admin navbar has Accounts, Activity log and Smart Match, and no link into /app/ (no board, Smart Search or reports)" `
+    ($nav -match '/admin/accounts' -and $nav -match '/admin/logs' -and $nav -match '/admin/smartmatch' -and $nav -notmatch 'href="[^"]*/app/') "nav: $(([regex]::Matches($nav, 'href=""([^""]*)""') | ForEach-Object { $_.Groups[1].Value }) -join ' ')"
+foreach ($p in "/app/board", "/app/board?q=Casio", "/app/search", "/app/items/view?id=1", "/app/reports/mine", "/app/claims/mine", "/app/matches?itemId=1") {
+    $r = Req $dj GET $p
+    Check "R6a admin gets 403 on GET $p" ($r.Code -eq 403) "got $($r.Code)"
+}
+foreach ($p in "/app/reports/delete", "/app/reports/flag") {
+    $r = Req $dj POST $p @{ id = 1; reason = "an admin should not be able to do this" }
+    Check "R6a admin gets 403 on POST $p" ($r.Code -eq 403) "got $($r.Code)"
+}
+foreach ($p in "/admin/reports", "/admin/claims") {
+    $r = Req $dj GET $p
+    Check "R6b $p no longer exists (404 for an admin)" ($r.Code -eq 404) "got $($r.Code)"
+}
+$r = Req $b.Jar GET "/"
+Check "R6c a student's front door still goes to the board" ($r.Code -eq 302 -and $r.Location -match '/app/board$') "got $($r.Code) $($r.Location)"
 
-# M2-9. CSRF
+# CSRF
 $csrfName = "csrf$stamp"
 $r = Raw $b.Jar POST "/app/reports/new" @{ _csrf = "bad"; type = "LOST"; itemName = $csrfName; category = "Bags"; description = "x"; dateLostFound = $today }
 Check "M2-9 POST with a bad CSRF token is 403" ($r.Code -eq 403) "got $($r.Code)"
 Check "M2-9 and saves nothing" ((Req $b.Jar GET "/app/board?q=$csrfName").Body -match "No reports match") ""
-$r = Req $dj GET "/app/board?q=$nq"
-Check "U4 an admin's empty board offers neither link" ($r.Body -match "No reports match" -and $r.Body -notmatch "/app/reports/new" -and $r.Body -notmatch "/app/search\?") ""
 
-# M2-12, M2-14, M2-13. Term, search, pagination, My Reports
-$r = FileReport $b.Jar "Term$stamp" $today "LOST" "term probe" "2025-2026 Term 2"
+# no academic term on reports
+$rf = Req $b.Jar GET "/app/reports/new"
+Check "R4b the report form has no term field" ($rf.Code -eq 200 -and $rf.Body -notmatch '(?i)academic term|name="term"') "got $($rf.Code)"
+$r = FileReport $b.Jar "Probe$stamp" $today "LOST" "plain probe"
 $tid = ItemId $r
-Check "M2-12 term shown on the item page" ((Req $b.Jar GET "/app/items/view?id=$tid").Body -match "2025-2026 Term 2") ""
-$r = Req $b.Jar GET ("/app/board?q=Term$stamp&term=" + [uri]::EscapeDataString("2025-2026 Term 2"))
-Check "M2-12 board filters by term" ($r.Body -match "Term$stamp") ""
-$r = Req $b.Jar GET ("/app/board?q=Term$stamp&term=" + [uri]::EscapeDataString("2026-2027 Term 3"))
-Check "M2-12 board excludes other terms" ($r.Body -match "No reports match") ""
+Check "R4b a report is filed without a term" ($tid -gt 0) "got $($r.Code)"
+Check "R4b the item page shows no term" ((Req $b.Jar GET "/app/items/view?id=$tid").Body -notmatch '(?i)academic term|Term \d') ""
+$bd = Req $b.Jar GET ("/app/board?q=Probe$stamp&term=" + [uri]::EscapeDataString("2026-2027 Term 3"))
+Check "R4b the board shows no term filter or term text, and ignores a term in the request" ($bd.Body -match "Probe$stamp" -and $bd.Body -notmatch '(?i)academic term|name="term"|Term \d') ""
 $word = "zorblax$stamp"
 $r = FileReport $b.Jar "Plain name $stamp" $today "LOST" "contains the word $word only here"
 Check "M2-14 FULLTEXT finds a word that is only in the description" ((Req $b.Jar GET "/app/board?q=$word").Body -match "Plain name $stamp") ""
@@ -451,7 +495,7 @@ $pg = "pgtoken$stamp"
 $p1 = Req $b.Jar GET "/app/board?q=$pg"; $p2 = Req $b.Jar GET "/app/board?q=$pg&page=2"
 $n1 = ([regex]::Matches($p1.Body, 'items/view\?id=')).Count; $n2 = ([regex]::Matches($p2.Body, 'items/view\?id=')).Count
 Check "M2-14 board shows 10 per page, then the rest" ($n1 -eq 10 -and $n2 -eq 2) "page1=$n1 page2=$n2"
-# M2-14a: the pager is a short row however many pages the whole board has (it once printed all 114 links in one row).
+# pager stays short
 $all = Req $b.Jar GET "/app/board"
 $total = if ($all.Body -match '(\d+) results') { [int]$Matches[1] } else { 0 }
 $last = [math]::Ceiling($total / 10); $mid = [math]::Max(1, [math]::Floor($last / 2))
@@ -465,17 +509,17 @@ Check "M2-14a pager row wraps instead of scrolling sideways" ($all.Body -match '
 $r = Req $b.Jar GET "/app/board?q=$pg&type=LOST"
 Check "M2-14 q and type filters combine" ($r.Body -match "No reports match") ""
 $r = Req $b.Jar GET "/app/reports/mine"
-# This user has filed 14 reports by now and My Reports pages 10 at a time, newest first: the Term report is on page 2.
+# the probe report is on page 2
 $m2 = Req $b.Jar GET "/app/reports/mine?page=2"
 $mn1 = ([regex]::Matches($r.Body, 'items/view\?id=')).Count
-Check "M2-13 My Reports lists own reports only, paged" ($r.Code -eq 200 -and $mn1 -eq 10 -and $m2.Body -match "Term$stamp" -and $r.Body -notmatch "Casio scientific" -and $m2.Body -notmatch "Casio scientific") "code=$($r.Code) page1rows=$mn1"
+Check "M2-13 My Reports lists own reports only, paged" ($r.Code -eq 200 -and $mn1 -eq 10 -and $m2.Body -match "Probe$stamp" -and $r.Body -notmatch "Casio scientific" -and $m2.Body -notmatch "Casio scientific") "code=$($r.Code) page1rows=$mn1"
 
-# M2-10, M2-11. Edit and soft delete
+# Edit and soft delete
 $c = Student "c"
 $r = Req $c.Jar GET "/app/reports/edit?id=$tid"
 Check "M2-10 another student cannot open the edit page" ($r.Code -in 403, 404) "got $($r.Code)"
 $r = Req $b.Jar POST "/app/reports/edit" @{ id = $tid; type = "LOST"; itemName = "Edited$stamp"; category = "Bags"; description = "edited"
-    location = "Gate"; dateLostFound = $today; term = "2025-2026 Term 2" }
+    location = "Gate"; dateLostFound = $today }
 Check "M2-10 owner can edit while OPEN" ($r.Code -eq 302) "got $($r.Code)"
 Check "M2-10 and the edit shows" ((Req $b.Jar GET "/app/items/view?id=$tid").Body -match "Edited$stamp") ""
 $r = Req $b.Jar POST "/app/reports/delete" @{ id = $tid; reason = "abc" }
@@ -486,7 +530,7 @@ Check "M2-11 delete with a reason succeeds" ($r.Code -eq 302) "got $($r.Code)"
 Check "M2-11 removed report is off the board" ((Req $b.Jar GET "/app/board?q=Edited$stamp").Body -match "No reports match") ""
 Check "M2-11 staff still see the removed report" ((Req $sj GET "/staff/reports?q=Edited$stamp").Body -match "Edited$stamp") ""
 
-# M2-15, 16, 17. Claim rules
+# Claim rules
 $fa = Student "fa" "Finder" "Alpha"
 $r = FileReport $fa.Jar "Wallet$stamp" $today "FOUND" "brown leather wallet found near the gym"
 $wid = ItemId $r
@@ -531,7 +575,7 @@ Check "M2-16 a new claim is allowed after cancelling" ($r.Code -eq 302) "got $($
 $r = Req $d.Jar POST "/app/claims/new" @{ itemId = $wid; explanation = "I describe the wallet's lining as red" }
 Check "M2-15 second student can also claim" ($r.Code -eq 302) "got $($r.Code)"
 
-# M2-18, 19, 22. Verify, review, approve
+# Verify, review, approve
 $q = Req $sj GET "/staff/claims?q=Wallet$stamp"
 Check "M2-22 staff see the claims queue" ($q.Code -eq 200 -and $q.Body -match "Wallet$stamp") "got $($q.Code)"
 $cids = @([regex]::Matches((Req $sj GET "/staff/claims?q=Wallet$stamp").Body, 'claims/review\?id=(\d+)') | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Unique)
@@ -540,6 +584,18 @@ $cC = $cids[0]; $cD = $cids[1]
 $rv = Req $sj GET "/staff/claims/review?id=$cC"
 Check "M2-22 review shows explanation next to the finder's description" `
     ($rv.Code -eq 200 -and $rv.Body -match "library card" -and $rv.Body -match "brown leather wallet") "got $($rv.Code)"
+# review page shows the item's other claims
+Check "R5a the review page lists the item's other claim (claimant and explanation), with a link to its own review" `
+    ($rv.Body -match "Other claims on this item" -and $rv.Body -match "lining as red" -and $rv.Body -match "claims/review\?id=$cD\b") "other claim not listed"
+Check "R5b next to Approve it says how many other pending claims approving rejects" ($rv.Body -match "Approving this claim rejects 1 other pending claim\b") ""
+$r = FileReport $fa.Jar "Solo$stamp" $today "FOUND" "single claim probe"
+$soloId = ItemId $r
+Req $c.Jar POST "/app/claims/new" @{ itemId = $soloId; explanation = "the only claim on this item, with my name inside" } | Out-Null
+$soloRv = if ((Req $sj GET "/staff/claims?q=Solo$stamp").Body -match 'claims/review\?id=(\d+)') { (Req $sj GET "/staff/claims/review?id=$($Matches[1])").Body } else { "" }
+Check "R5a/R5b a claim that is alone on its item shows no other-claims list and no 'rejects' line" `
+    ($soloRv -match "only claim on this item" -and $soloRv -notmatch "Other claims on this item" -and $soloRv -notmatch "Approving this claim rejects") "page not found or shows them"
+# an OPEN item is on the board
+Check "R3a an OPEN found report is on the board (its card links to it)" ((Req $b.Jar GET "/app/board?q=Wallet$stamp").Body -match "items/view\?id=$wid\b") ""
 $r = Req $c.Jar GET "/staff/claims/review?id=$cC"
 Check "M2-22 a student cannot open the review" ($r.Code -eq 403) "got $($r.Code)"
 $r = Req $c.Jar POST "/staff/reports/verify" @{ id = $wid; action = "verify" }
@@ -558,7 +614,7 @@ Req $sj POST "/staff/reports/verify" @{ id = $wid; action = "verify" } | Out-Nul
 $r = Req $sj GET "/app/items/view?id=$wid"
 Check "U2 a verified OPEN item's rail is on At the desk" ((RailStep $r.Body) -eq "At the desk") "current: $(RailStep $r.Body)"
 
-# M2-20. Two staff approve different claims on the same item at the same moment
+# Two staff approve different claims at once
 $sj2 = Jar "staff2"; Login $sj2 "staff@reclaim.test" | Out-Null
 $t1 = Token $sj; $t2 = Token $sj2
 $res = @(@{ jar = $sj; tok = $t1; id = $cC }, @{ jar = $sj2; tok = $t2; id = $cD }) | ForEach-Object -Parallel {
@@ -573,27 +629,37 @@ Check "M2-20 exactly one claim ends APPROVED and the other REJECTED" `
 Check "M2-19 the item is now CLAIMED" ((Req $sj GET "/app/items/view?id=$wid").Body -match 'badge[^>]*>\s*CLAIMED') ""
 $r = Req $sj GET "/app/items/view?id=$wid"
 Check "U2 a CLAIMED item's rail is on Claimed" ((RailStep $r.Body) -eq "Claimed") "current: $(RailStep $r.Body)"
-# U6: c filed the lower claim id ($cC), d the other; only the APPROVED one gets the Where to go line on My claims.
+# only the approved claim shows Where to go
 $okC = (Req $c.Jar GET "/app/claims/mine").Body; $okD = (Req $d.Jar GET "/app/claims/mine").Body
 $won = if ($statuses[0] -eq "APPROVED") { $okC } else { $okD }; $lost = if ($statuses[0] -eq "APPROVED") { $okD } else { $okC }
 Check "U6 My claims shows Where to go beside the APPROVED claim only" ($won -match "ACB 1\.5" -and $lost -notmatch "ACB 1\.5") ""
+Check "R5c the claimant who lost out sees REJECTED and the note 'Another claim was approved.'" ($lost -match "REJECTED" -and $lost -match "Another claim was approved\.") ""
+# claimed and returned items leave the board
+function OnBoard([string]$query) { (Req $b.Jar GET $query).Body -match "items/view\?id=$wid\b" }
+Check "R3a a CLAIMED report is not on the board, with or without a search" `
+    (-not (OnBoard "/app/board?q=Wallet$stamp") -and -not (OnBoard "/app/board?q=Wallet$stamp&type=FOUND&category=Bags")) ""
+Check "R3a and a status in the request cannot bring it back" (-not (OnBoard "/app/board?q=Wallet$stamp&status=CLAIMED") -and -not (OnBoard "/app/board?q=Wallet$stamp&status=RETURNED")) ""
+Check "R3b the board has no status filter" ((Req $b.Jar GET "/app/board").Body -notmatch 'name="status"') ""
+Check "R3c a CLAIMED report is still on its owner's My Reports and on staff Reports, and its page still opens for the claimant" `
+    ((Req $fa.Jar GET "/app/reports/mine").Body -match "Wallet$stamp" -and (Req $sj GET "/staff/reports?q=Wallet$stamp").Body -match "Wallet$stamp" -and (Req $c.Jar GET "/app/items/view?id=$wid").Code -eq 200) ""
 
-# M2-21. RETURNED
+# Returned
 $r = Req $sj POST "/staff/reports/status" @{ id = $wid; status = "RETURNED" }
 Check "M2-21 staff mark a CLAIMED item RETURNED" ($r.Code -eq 302 -and (Req $sj GET "/app/items/view?id=$wid").Body -match 'badge[^>]*>\s*RETURNED') "got $($r.Code)"
 $r = Req $sj GET "/app/items/view?id=$wid"
 Check "U2 a RETURNED item's rail is on Returned" ((RailStep $r.Body) -eq "Returned") "current: $(RailStep $r.Body)"
 $okW = (Req $(if ($statuses[0] -eq "APPROVED") { $c.Jar } else { $d.Jar }) GET "/app/claims/mine").Body
 Check "U6 no Where to go once the claimed item is returned" ($okW -notmatch "ACB 1\.5") ""
+Check "R3a a RETURNED report is not on the board either" (-not (OnBoard "/app/board?q=Wallet$stamp") -and -not (OnBoard "/app/board?q=Wallet$stamp&status=RETURNED")) ""
 $e = Student "e"
 $r = Req $e.Jar POST "/app/claims/new" @{ itemId = $wid; explanation = "I would like to claim this wallet again" }
 Check "M2-21 a RETURNED item cannot be claimed" ($r.Code -eq 200 -and $r.Body -match "no longer open") "got $($r.Code)"
 
-# M2-26. Flag
+# Flag
 $flagId = $lostId
 $r = Req $d.Jar POST "/app/reports/flag" @{ id = $flagId; reason = "looks like spam" }
 Check "M2-26 a student can flag a report" ($r.Code -eq 302) "got $($r.Code)"
-# Flagged reports sort first, so the flagged one is on page 1 of the unfiltered list however many newer reports exist.
+# flagged reports sort first
 $sl = (Req $sj GET "/staff/reports").Body
 Check "M2-26 staff see the flagged report on page 1, with its reason" ($sl -match "looks like spam") ""
 $fl = (Req $sj GET "/staff/reports?flagged=1").Body
@@ -602,7 +668,7 @@ Check "M2-26 the flagged-only filter shows it and nothing unflagged" `
 $r = Req $sj POST "/staff/reports/unflag" @{ id = $flagId }
 Check "M2-26 staff can clear the flag" ($r.Code -eq 302 -and (Req $sj GET "/staff/reports").Body -notmatch "looks like spam") "got $($r.Code)"
 
-# M2-23, M2-8. Admin accounts and suspension
+# Admin accounts and suspension
 $newStaff = "newstaff$stamp@example.com"
 $r = Req $dj POST "/admin/accounts/new" @{ email = $newStaff; firstName = "Nina"; lastName = "Staffer"; role = "STAFF"; password = "password123" }
 Check "M2-23 admin creates a staff account" ($r.Code -eq 302) "got $($r.Code)"
@@ -628,36 +694,30 @@ $r = Req $dj POST "/admin/accounts/toggle" @{ id = $meId }
 Check "M2-23 admin cannot suspend their own account" ((Req $dj GET "/admin/accounts").Code -eq 200 -and $r.Code -eq 302) "got $($r.Code)"
 Check "M2-23 and is still able to use the admin pages" ((Req $dj GET "/admin/accounts").Code -eq 200) ""
 
-# M2-24. Admin tables: pagination, sort, filter, names
+# Admin tables
 $p1 = Req $dj GET "/admin/accounts?sort=email&dir=desc"
 $p2 = Req $dj GET "/admin/accounts?sort=email&dir=desc&page=2"
 $rows1 = ([regex]::Matches($p1.Body, 'accounts/edit\?id=')).Count
 Check "M2-24 accounts: 10 per page and a page 2" ($rows1 -eq 10 -and $p2.Code -eq 200 -and $p2.Body -match 'accounts/edit\?id=') "rows on page 1: $rows1"
 $asc = Req $dj GET "/admin/accounts?sort=email&dir=asc"
 Check "M2-24 accounts: column sort changes the order" ($asc.Body -ne $p1.Body) "same page for asc and desc"
-# Sorted by email, descending: staff@reclaim.test stays on page 1 however many newstaff<stamp>@example.com accounts earlier runs left
-# (approved 2026-11-09). An unfiltered list would put student@reclaim.test above it, so the check still catches a broken filter.
+# sorted by email, descending
 $r = Req $dj GET "/admin/accounts?role=STAFF&sort=email&dir=desc"
 Check "M2-24 accounts: role filter" ($r.Body -match "staff@reclaim.test" -and $r.Body -notmatch "student@reclaim.test") ""
-$r = Req $dj GET "/admin/reports?q=Wallet$stamp"
-Check "M2-24 admin reports show the reporter's name" ($r.Body -match "Finder Alpha") ""
-$r = Req $dj GET "/admin/claims"
-Check "M2-24 admin claims are read-only and show names" ($r.Code -eq 200 -and $r.Body -match "Smoke Tester" -and $r.Body -notmatch 'decision') "got $($r.Code)"
 
-# M2-25. Activity log
+# Activity log
 $lg = (Req $dj GET "/admin/logs?q=Wallet$stamp").Body
 $all = (Req $dj GET "/admin/logs?size=100").Body
 Check "M2-25 log page loads with names, not ids" ((Req $dj GET "/admin/logs").Code -eq 200 -and $all -match "Smoke Tester") ""
 foreach ($act in "USER_REGISTERED", "REPORT_CREATED", "REPORT_UPDATED", "REPORT_REMOVED", "CLAIM_CREATED", "CLAIM_UPDATED", "CLAIM_CANCELLED",
                  "CLAIM_APPROVED", "CLAIM_AUTO_REJECTED", "REPORT_VERIFIED", "REPORT_UNVERIFIED", "REPORT_STATUS_CHANGED",
                  "REPORT_FLAGGED", "REPORT_UNFLAGGED", "USER_CREATED", "USER_UPDATED", "USER_SUSPENDED", "USER_REACTIVATED") {
-    # <code>ACTION</code> only appears in a table row; the filter dropdown lists every action name, so a bare match proves nothing
+    # match the table row, not the dropdown
     Check "M2-25 log has a $act row" ((Req $dj GET "/admin/logs?action=$act").Body -match "<code>$act</code>") ""
 }
 Check "M2-11 the removal reason is in the log" ((Req $dj GET "/admin/logs?action=REPORT_REMOVED").Body -match "posted by mistake") ""
 
-# ---- The Final: Smart Match (F7, F9 to F13) against a fake AI server -----------------------------
-# F1 to F6 and F8 are in scripts\selftest-smartmatch.ps1; F14 and F15 need a real key and are recorded, not asserted.
+# ---- Smart Match against a fake AI server ----
 $aiPort = 18089
 $aiLog = Join-Path $tmp "fake-ai-requests.log"
 $jdkJava = if ($env:JAVA_HOME) { "$env:JAVA_HOME\bin\java.exe" } else { 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin\java.exe' }
@@ -669,7 +729,7 @@ function WaitFor([scriptblock]$cond, [int]$seconds = 20) {
     [bool](& $cond)
 }
 function AiMode([string]$m) { Invoke-RestMethod "http://127.0.0.1:$aiPort/mode?m=$m" | Out-Null }
-# P4: the config in its one-baseUrl, one-apiKey form. The model id carries $stamp, so only this run's reports have vectors for it.
+# config pointing at the fake server
 function AiConf([int]$cap) {
     @("baseUrl=http://127.0.0.1:$aiPort/v1/", "apiKey=test", "embed.model=fake-embed-$stamp", "rank.model=fake-rank",
       "timeout.ms=3000", "call.delay.ms=50", "daily.cap=$cap", "cool.default.ms=1000") | Set-Content $aiConf
@@ -677,7 +737,7 @@ function AiConf([int]$cap) {
 try {
     if (Test-Path $aiConf) { Move-Item $aiConf $aiBackup -Force }
 
-    # F13: no key configured. Filing, searching and the item page work, and there is no panel and no error.
+    # no key configured
     $na = Student "smn"
     $r = FileReport $na.Jar "NoKey$stamp" $today "LOST" "no ai configured"
     $nid = ItemId $r
@@ -686,24 +746,24 @@ try {
         ($nid -gt 0 -and $r.Code -eq 200 -and $r.Body -notmatch "Possible matches" -and $r.Body -notmatch "(?i)exception|stack trace") "id=$nid code=$($r.Code)"
     Check "F13 no AI key: board search still finds the report" ((Req $na.Jar GET "/app/board?q=NoKey$stamp").Body -match "NoKey$stamp") ""
 
-    # S1, S4: the Smart Search tab is there for every role with or without a key; without one it answers with keyword matches.
+    # Smart Search tab for every role
     $tab = 'href="[^"]*/app/search"[^>]*>\s*Smart Search'
     $bd = (Req $na.Jar GET "/app/board").Body
-    Check "S1 student, staff and admin see the Smart Search tab, and the board has a describe-it box that submits to /app/search" `
-        ($bd -match $tab -and $bd -match '<form[^>]*action="[^"]*/app/search"' -and (Req $sj GET "/app/board").Body -match $tab -and (Req $dj GET "/app/board").Body -match $tab) ""
+    Check "S1 students and staff see the Smart Search tab (admins do not: R6), and the board has a describe-it box that submits to /app/search" `
+        ($bd -match $tab -and $bd -match '<form[^>]*action="[^"]*/app/search"' -and (Req $sj GET "/app/board").Body -match $tab -and (Req $dj GET "/admin/accounts").Body -notmatch $tab) ""
     $r = Req $na.Jar GET ("/app/search?type=FOUND&text=" + [uri]::EscapeDataString("someone lost NoKey$stamp maybe"))
     Check "S4 no AI key: Smart Search is 200 with keyword matches (any word, best first) under a 'keyword matches' note, no error" `
         ($r.Code -eq 200 -and $r.Body -match "items/view\?id=$nid\b" -and ([regex]::Match($r.Body, 'items/view\?id=(\d+)').Groups[1].Value -eq "$nid") -and $r.Body -match "keyword matches" -and $r.Body -notmatch "(?i)exception|stack trace") `
         "code=$($r.Code) nid=$nid first=$([regex]::Match($r.Body, 'items/view\?id=(\d+)').Groups[1].Value) note=$($r.Body -match 'keyword matches') err=$([regex]::Match($r.Body, '(?i).{60}(exception|stack trace).{30}').Value)"
 
-    # Start the fake AI server and point the app at it.
+    # start the fake AI server
     Remove-Item $aiLog -ErrorAction SilentlyContinue
     $aiProc = Start-Process $jdkJava -ArgumentList "-cp", "`"$(Join-Path $root 'build\web\WEB-INF\classes');$gsonJar`"", "asia.uap.reclaim.smartmatch.FakeAiServer", $aiPort, "`"$aiLog`"" -PassThru -WindowStyle Hidden
     $up = WaitFor { try { (Invoke-RestMethod "http://127.0.0.1:$aiPort/stats") -match "embed=" } catch { $false } } 15
     Check "F-setup fake AI server is up on port $aiPort" $up "the server did not start (is build\web\WEB-INF\classes built?)"
     AiConf 100000
 
-    # F13: an invalid key (the provider answers 401). Same result: report saved, no panel, no error.
+    # invalid key
     AiMode "401"
     $r = FileReport $na.Jar "BadKey$stamp" $today "LOST" "provider rejects the key"
     $bid = ItemId $r
@@ -713,7 +773,7 @@ try {
         ($bid -gt 0 -and $r.Code -eq 200 -and $r.Body -notmatch "Possible matches" -and $r.Body -notmatch "(?i)exception|stack trace") "id=$bid code=$($r.Code)"
     AiMode "ok"
 
-    # F10: a LOST and a FOUND report about the same thing get suggestions on both sides; a re-run leaves one row.
+    # a LOST and a FOUND report get matched
     $sa = Student "sma" "Quentin" "Zorrow"
     $sb = Student "smb" "Imelda" "Vantage"
     $sc = Student "smc"
@@ -731,13 +791,13 @@ try {
     $after = ([regex]::Matches((Req $sa.Jar GET "/app/items/view?id=$idA").Body, "items/view\?id=$idB")).Count
     Check "F10 re-running the match for the same pair leaves one suggestion, not two" ($r1.Code -eq 302 -and $r2.Code -eq 302 -and $before -ge 1 -and $after -eq $before) "before=$before after=$after codes=$($r1.Code),$($r2.Code)"
 
-    # F11: a student sees suggestions only for their own reports; staff see any.
+    # who can see suggestions
     Check "F11 owner can open their match panel (200)" ((Req $sa.Jar GET "/app/matches?itemId=$idA").Code -eq 200) ""
     Check "F11 another student gets 403 for it" ((Req $sc.Jar GET "/app/matches?itemId=$idA").Code -eq 403) ""
     Check "F11 a student cannot read the panel of the report they were matched with either (403)" ((Req $sa.Jar GET "/app/matches?itemId=$idB").Code -eq 403) ""
     Check "F11 staff can open any panel (200)" ((Req $sj GET "/app/matches?itemId=$idA").Code -eq 200) ""
 
-    # S2, S3, S5 to S7: Smart Search with the fake AI. Zebra B is the only FOUND report with a vector from this run's model.
+    # Smart Search with the fake AI
     function Calls { $s = Invoke-RestMethod "http://127.0.0.1:$aiPort/stats"; if ($s -match 'embed=(\d+) chat=(\d+)') { [pscustomobject]@{ E = [int]$Matches[1]; C = [int]$Matches[2] } } }
     function FirstHit($body) { if ($body -match 'items/view\?id=(\d+)') { [int]$Matches[1] } else { 0 } }
     $sq = "/app/search?type=LOST&where=gate&text=" + [uri]::EscapeDataString("silver zebra$stamp calculator")
@@ -759,8 +819,7 @@ try {
     $pf = if ($fileLink) { (Req $sc.Jar GET $fileLink).Body } else { "" }
     Check "S7 'File it as a report' opens the report form with the description and place filled in" `
         ($pf -match "silver zebra$stamp calculator</textarea>" -and $pf -match 'name="location"[^>]*value="gate"' -and $pf -match 'value="LOST" checked') "link=$fileLink"
-    Check "S7 admins are not offered 'File it as a report'" ((Req $dj GET $sq).Body -notmatch "/app/reports/new\?") ""
-    # S5: daily.cap 15 is not above search.reserve (20): keyword matches and no AI request. A new text, so the cache cannot answer.
+    # low daily cap falls back to keywords
     AiConf 15
     $k6 = Calls
     $s5 = Req $sc.Jar GET ("/app/search?type=LOST&text=" + [uri]::EscapeDataString("zebra$stamp silver"))
@@ -769,12 +828,12 @@ try {
         (($k7.E - $k6.E) -eq 0 -and ($k7.C - $k6.C) -eq 0 -and $s5.Body -match "keyword matches" -and (FirstHit $s5.Body) -eq $idB) "calls=$($k7.E - $k6.E) first=$(FirstHit $s5.Body)"
     AiConf 100000
 
-    # F9: nothing identifying leaves the server (checked on every captured outbound request body).
+    # nothing identifying is sent out
     $sent = (Get-Content $aiLog -Raw) + ""
     $leaks = @("Quentin", "Zorrow", "Imelda", "Vantage", $sa.Email, $sb.Email, "Smoke Tester") | Where-Object { $sent -match [regex]::Escape($_) }
     Check "F9 no user name or email appears in any outbound AI request" ($sent.Length -gt 0 -and -not $leaks) "captured $($sent.Length) bytes; leaked: $($leaks -join ', ')"
 
-    # F12: an AI reason is rendered as text, never as markup.
+    # AI reason is shown as text
     AiMode "xss"
     Req $sj POST "/staff/reports/rematch" @{ id = $idA } | Out-Null
     $okX = WaitFor { (Req $sa.Jar GET "/app/items/view?id=$idA").Body -match "onerror=alert\(1\)" }
@@ -782,7 +841,7 @@ try {
     Check "F12 the reason <img src=x onerror=alert(1)> is shown escaped, not as an element" ($okX -and $px -match "&lt;img src=x onerror=alert\(1\)&gt;" -and $px -notmatch "<img src=x") "found=$okX"
     AiMode "ok"
 
-    # F7: 100 reports in a burst. Every row is saved, each submit returns in under a second, the queue never exceeds 50.
+    # 100 reports in a burst
     $bs = Student "smq"
     $slow = 0; $notSaved = 0; $sw = [Diagnostics.Stopwatch]::new()
     1..100 | ForEach-Object {
@@ -797,11 +856,11 @@ try {
     $hw = if ($st -match 'Queue high-water mark</dt>\s*<dd[^>]*>(\d+)') { [int]$Matches[1] } else { -1 }
     Check "F7 the match queue never exceeded 50 (high-water $hw)" ($hw -ge 0 -and $hw -le 50) "admin page: /admin/smartmatch missing or has no 'Queue high-water'"
 
-    # P3: /admin/smartmatch is a read-only status page. An admin's POST, with a valid token, is 405 and starts nothing.
+    # admin status page is read-only
     $pg = (Req $dj GET "/admin/smartmatch").Body
     Check "P3 the status page has no Start or Stop button" ($pg -match "Queue high-water mark" -and $pg -notmatch "(?i)<button[^>]*>\s*(Start|Stop)") ""
     Check "P3 an admin's POST /admin/smartmatch with a valid CSRF token is 405" ((Req $dj POST "/admin/smartmatch" @{ action = "start" }).Code -eq 405) ""
-    # E-access (kept from the evaluation run): a POST without a token, and a student or staff user, are still refused.
+    # POST without a token is refused
     Check "E-access POST /admin/smartmatch without a CSRF token is 403" ((Raw $dj POST "/admin/smartmatch" @{ action = "start" }).Code -eq 403) ""
     Check "E-access a student and a staff user get 403 on POST /admin/smartmatch" `
         ((Req $sa.Jar POST "/admin/smartmatch" @{ action = "start" }).Code -eq 403 -and (Req $sj POST "/admin/smartmatch" @{ action = "start" }).Code -eq 403) ""
@@ -811,7 +870,7 @@ try {
     if (Test-Path $aiBackup) { Move-Item $aiBackup $aiConf -Force }
 }
 } finally {
-    # Safety net for the outer try above: if the script died before the Smart Match section's own finally, put the real config back.
+    # put the real config back
     if (Test-Path $aiBackup) { Remove-Item $aiConf -ErrorAction SilentlyContinue; Move-Item $aiBackup $aiConf -Force }
 }
 

@@ -11,6 +11,9 @@
         <c:when test="${code == 503}"><p class="lead">The database is not reachable right now. Please try again in a moment.</p></c:when>
         <c:otherwise><p class="lead">Something went wrong on our side.</p></c:otherwise>
     </c:choose>
-    <a class="btn btn-primary" href="${ctx}/app/board">Back to the board</a>
+    <c:choose>
+        <c:when test="${role == 'ADMIN'}"><a class="btn btn-primary" href="${ctx}/admin/accounts">Back to the accounts</a></c:when>
+        <c:otherwise><a class="btn btn-primary" href="${ctx}/app/board">Back to the board</a></c:otherwise>
+    </c:choose>
 </div>
 <%@ include file="../includes/footer.jsp" %>

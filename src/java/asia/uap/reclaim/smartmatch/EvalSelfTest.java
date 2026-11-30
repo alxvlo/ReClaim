@@ -11,17 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * The LiveEval numbers (criteria E6 and E10, spec 2026-11-08-m2-final-design.md). A tiny corpus with hand-calculated answers,
- * served by a fake OpenAI-compatible server, so the expected numbers come from the requirement and not from running the code.
- *
- * Corpus (ids by position): pairs 0..2 give lost = 0,2,4 and found = 1,3,5; distractors are 6 (a FOUND decoy that matches
- * pair 3's lost report better than its true partner does), 7 (LOST filler) and 8 (FOUND filler). 9 reports, 6 queries, 15 calls.
- * The fake ranker returns the most similar candidate, so only the query "lost report of pair 3" ranks the wrong report first:
- * Stage-1 recall@10 = 6/6, recall@3 = 5/6, shown = 6, shown and true = 5, degraded = 0.
- *
- * Run: pwsh scripts\selftest-smartmatch.ps1
- */
+/** checks the LiveEval numbers against a fake AI server */
 public final class EvalSelfTest {
     static final String PAIRS = """
         [["pair1 lost thing","Misc","pair1 lost desc","Misc","pair1 found, desc","Hall"],
@@ -32,9 +22,9 @@ public final class EvalSelfTest {
     static final String[] TOKENS = {"pair1", "pair2", "pair3", "extra", "filler"};
 
     static final AtomicInteger requests = new AtomicInteger(), embeds = new AtomicInteger(), chats = new AtomicInteger();
-    static volatile int limitAt;           // the Nth request overall answers 429 with Retry-After: limitSeconds (0 = never)
+    static volatile int limitAt;           // which request gets a 429
     static volatile int limitSeconds = 60;
-    static volatile int chatDelayMs;       // the fake ranker answers after this long (E10)
+    static volatile int chatDelayMs;       // how long the fake ranker waits
     static int passed, failed;
 
     public static void main(String[] a) throws Exception {
@@ -47,7 +37,7 @@ public final class EvalSelfTest {
 
         LiveEval.Corpus corpus = LiveEval.load(new StringReader(PAIRS), new StringReader(DISTRACTORS));
 
-        // E6: hand-calculated numbers.
+        // numbers worked out by hand
         check("E6 corpus: 9 reports, 6 queries, 15 calls needed", corpus.reports().size() == 9 && corpus.queries() == 6 && corpus.callsNeeded() == 15);
         reset();
         AiGovernor g = new AiGovernor(5, 1000, 60_000);
@@ -59,7 +49,7 @@ public final class EvalSelfTest {
               near(r.recall10(), 100) && near(r.recall3(), 83.33) && near(r.precision(), 83.33));
         check("E6 no wasted calls: exactly 9 embedding and 6 ranking requests (got " + embeds + "," + chats + ")", embeds.get() == 9 && chats.get() == 6);
 
-        // E6: a 429 on request 11 (the second ranking call) with Retry-After 1 is waited out and that query asked once more.
+        // a 429 gets waited out and retried
         reset(); limitAt = 11; limitSeconds = 1;
         AiGovernor g7 = new AiGovernor(5, 1000, 60_000);
         LiveEval.Result r7 = LiveEval.run(svc(base, g7), g7, corpus);
@@ -67,7 +57,7 @@ public final class EvalSelfTest {
               + r7.queries() + "," + r7.top3Hits() + "," + r7.shown() + "," + r7.degraded() + ", chats " + chats + ")",
               r7.queries() == 6 && r7.top3Hits() == 5 && r7.shown() == 6 && r7.degraded() == 0 && chats.get() == 7);
 
-        // E10: latency is the ranking request only. 500 ms spacing, a ranker that answers after 100 ms: about 100 ms, not about 500.
+        // latency counts the ranking request only
         reset(); chatDelayMs = 100;
         AiGovernor g10 = new AiGovernor(500, 1000, 60_000);
         LiveEval.Result r10 = LiveEval.run(svc(base, g10), g10, corpus);
@@ -91,7 +81,7 @@ public final class EvalSelfTest {
 
     static void handle(com.sun.net.httpserver.HttpExchange ex, boolean embedding) throws java.io.IOException {
         int n = requests.incrementAndGet();
-        (embedding ? embeds : chats).incrementAndGet();   // counted on arrival, so a request answered 429 still counts
+        (embedding ? embeds : chats).incrementAndGet();   // count every request
         String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         if (n == limitAt) { ex.getResponseHeaders().add("Retry-After", String.valueOf(limitSeconds)); ex.sendResponseHeaders(429, -1); ex.close(); return; }
         if (!embedding && chatDelayMs > 0) try { Thread.sleep(chatDelayMs); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }

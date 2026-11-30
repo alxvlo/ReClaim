@@ -105,7 +105,7 @@ EXPOSE 8080
 ### Task 3: Defense Guide section
 
 **Files:**
-- Modify: `C:\Users\alxvlo\Documents\NetBeansProjects\ReClaim-Project-Details\ReClaim Defense Guide.docx`
+- Modify: `docs/defense-guide/ReClaim Defense Guide.docx` (it was in `ReClaim-Project-Details\` when this plan was written; moved on 2026-12-01)
 
 **Interfaces:**
 - Consumes: the design in the spec and the final names from Tasks 1 and 2. Follow the guide's own shape: a Context line, short details, a Taglish quote.

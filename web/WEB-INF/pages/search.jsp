@@ -69,15 +69,13 @@
             </div>
         </c:otherwise>
     </c:choose>
-    <c:if test="${role != 'ADMIN'}">
-        <c:url var="fileUrl" value="/app/reports/new">
-            <c:param name="type" value="${type}"/>
-            <c:param name="description" value="${text}"/>
-            <c:param name="location" value="${where}"/>
-            <c:param name="dateLostFound" value="${when}"/>
-        </c:url>
-        <p>Not here? <a class="btn btn-outline-primary btn-sm" href="<c:out value='${fileUrl}'/>">File it as a report</a>
-            and Smart Match keeps looking as new reports come in.</p>
-    </c:if>
+    <c:url var="fileUrl" value="/app/reports/new">
+        <c:param name="type" value="${type}"/>
+        <c:param name="description" value="${text}"/>
+        <c:param name="location" value="${where}"/>
+        <c:param name="dateLostFound" value="${when}"/>
+    </c:url>
+    <p>Not here? <a class="btn btn-outline-primary btn-sm" href="<c:out value='${fileUrl}'/>">File it as a report</a>
+        and Smart Match keeps looking as new reports come in.</p>
 </c:if>
 <%@ include file="../includes/footer.jsp" %>

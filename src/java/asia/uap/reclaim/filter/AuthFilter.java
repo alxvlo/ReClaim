@@ -11,6 +11,8 @@ import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Base64;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javax.servlet.Filter;
 import javax.servlet.FilterChain;
 import javax.servlet.ServletException;
@@ -21,14 +23,11 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
-/**
- * One filter for every request, in this order: UTF-8, CSRF token (every POST), login (/app, /staff, /admin), role by URL prefix
- * (/staff = STAFF, /admin = ADMIN). The role and suspension state are re-read from the database on every request, so a role change
- * or a suspension takes effect immediately. A database failure anywhere below (an SQLException) becomes a 503 page.
- */
+/** checks encoding, CSRF, login and role on every request */
 @WebFilter("/*")
 public class AuthFilter implements Filter {
 
+    private static final Logger LOG = Logger.getLogger(AuthFilter.class.getName());
     private static final SecureRandom RANDOM = new SecureRandom();
     private final UserDAO users = new UserDAO();
 
@@ -43,14 +42,16 @@ public class AuthFilter implements Filter {
             if (!path.startsWith("/css/") && !allowed(request, response, path)) return;
             chain.doFilter(req, res);
         } catch (SQLException e) {
+            LOG.log(Level.SEVERE, "ReClaim cannot reach its database (" + path + ")", e);
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         } catch (ServletException e) {
-            if (!causedByDb(e)) throw e;   // a servlet wraps an SQLException in a ServletException
+            if (!causedByDb(e)) throw e;   // database errors become a 503 page
+            LOG.log(Level.SEVERE, "ReClaim cannot reach its database (" + path + ")", e);
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
     }
 
-    /** @return false when the filter has already answered (redirect or error) */
+    /** returns false if the request was already answered */
     private boolean allowed(HttpServletRequest request, HttpServletResponse response, String path) throws IOException, SQLException {
         HttpSession session = request.getSession();
         if (session.getAttribute("csrf") == null) {
@@ -88,7 +89,7 @@ public class AuthFilter implements Filter {
             su = new SessionUser(fresh);
             session.setAttribute("currentUser", su);
         }
-        if ((staff && !su.isStaff()) || (admin && !su.isAdmin())) {
+        if ((staff && !su.isStaff()) || (admin && !su.isAdmin()) || (app && su.isAdmin())) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return false;
         }

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Claims in MySQL. A cancelled claim is deleted (proposal lifecycle); approved and rejected ones are kept. */
+/** claims in MySQL */
 public class ClaimDAO {
 
     private static final String SELECT = "SELECT cl.claim_id, cl.item_id, r.item_name, r.status AS item_status, r.is_verified, "
@@ -22,7 +22,7 @@ public class ClaimDAO {
             + "FROM claims cl JOIN item_reports r ON r.item_id = cl.item_id JOIN users cu ON cu.user_id = cl.claimant_id "
             + "LEFT JOIN users du ON du.user_id = cl.decided_by";
 
-    /** @return the new claim id, or -1 if this user already has a claim on the item (unique key) */
+    /** adds a claim, returns -1 if the user already has one */
     public int insert(Connection c, int itemId, int claimantId, String explanation) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("INSERT INTO claims (item_id, claimant_id, explanation) VALUES (?, ?, ?)",
                 Statement.RETURN_GENERATED_KEYS)) {
@@ -50,7 +50,7 @@ public class ClaimDAO {
         }
     }
 
-    /** Plain read, used to learn which item to lock first. @return 0 if there is no such claim */
+    /** gets the item id of a claim, 0 if none */
     public int itemIdOf(Connection c, int claimId) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("SELECT item_id FROM claims WHERE claim_id = ?")) {
             ps.setInt(1, claimId);
@@ -60,7 +60,7 @@ public class ClaimDAO {
         }
     }
 
-    /** Locks the claim row. Always called after the item row is locked. */
+    /** gets a claim and locks it */
     public Claim findForUpdate(Connection c, int id) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("SELECT claim_id, item_id, claimant_id, status FROM claims WHERE claim_id = ? FOR UPDATE")) {
             ps.setInt(1, id);
@@ -76,13 +76,13 @@ public class ClaimDAO {
         }
     }
 
-    /** Claimant edit. The WHERE clause is the rule: own claim, still PENDING. @return rows changed */
+    /** edits a pending claim of the claimant */
     public int updateExplanation(Connection c, int id, int claimantId, String explanation) throws SQLException {
         return exec(c, "UPDATE claims SET explanation = ? WHERE claim_id = ? AND claimant_id = ? AND status = 'PENDING'",
                 explanation, id, claimantId);
     }
 
-    /** Claimant cancel: own claim, still PENDING. @return rows deleted */
+    /** cancels a pending claim of the claimant */
     public int delete(Connection c, int id, int claimantId) throws SQLException {
         return exec(c, "DELETE FROM claims WHERE claim_id = ? AND claimant_id = ? AND status = 'PENDING'", id, claimantId);
     }
@@ -104,7 +104,20 @@ public class ClaimDAO {
         return ids;
     }
 
-    /** claimantId 0 = anyone; status blank = any; q matches the item name or the claimant's name. */
+    /** gets the other claims on the same item */
+    public List<Claim> others(Connection c, int itemId, int exceptId) throws SQLException {
+        List<Claim> list = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement(SELECT + " WHERE cl.item_id = ? AND cl.claim_id <> ? ORDER BY cl.claim_id")) {
+            ps.setInt(1, itemId);
+            ps.setInt(2, exceptId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(map(rs));
+            }
+        }
+        return list;
+    }
+
+    /** searches claims, blank means no filter */
     public Page<Claim> search(Connection c, int claimantId, String status, String q, TableParams t) throws SQLException {
         StringBuilder where = new StringBuilder(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
@@ -137,7 +150,7 @@ public class ClaimDAO {
         return new Page<>(rows, total, t.getPage(), t.getSize());
     }
 
-    /** The viewer's own claim on one item, or null. */
+    /** gets the user's claim on an item */
     public Claim findByItemAndClaimant(Connection c, int itemId, int claimantId) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(SELECT + " WHERE cl.item_id = ? AND cl.claimant_id = ?")) {
             ps.setInt(1, itemId);

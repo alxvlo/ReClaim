@@ -3,7 +3,7 @@
    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
    xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee http://xmlns.jcp.org/xml/ns/javaee/web-app_4_0.xsd"
    version="4.0">
-    <!-- Where students drop off and collect found items. Shown on FOUND item pages and approved claims; empty hides it. -->
+    <!-- where to drop off and collect found items -->
     <context-param>
         <param-name>reclaim.desk</param-name>
         <param-value>Custody desk, ACB 1.5 · Monday to Friday, 8:00 am to 4:30 pm</param-value>
@@ -12,15 +12,22 @@
         <session-timeout>
             30
         </session-timeout>
-        <!-- Cookie only: keeps ;jsessionid= out of URLs -->
+        <!-- cookie only -->
         <tracking-mode>COOKIE</tracking-mode>
     </session-config>
-    <!-- One friendly page for each status the app raises on purpose; the status code itself is kept -->
+    <!-- error pages -->
     <error-page><error-code>403</error-code><location>/WEB-INF/pages/error.jsp</location></error-page>
     <error-page><error-code>404</error-code><location>/WEB-INF/pages/error.jsp</location></error-page>
     <error-page><error-code>500</error-code><location>/WEB-INF/pages/error.jsp</location></error-page>
     <error-page><error-code>503</error-code><location>/WEB-INF/pages/error.jsp</location></error-page>
-    <!-- Every JSP (and included fragment) is read and served as UTF-8 -->
+    <!-- database pool, set up in context.xml -->
+    <resource-ref>
+        <description>ReClaim's MySQL connection pool</description>
+        <res-ref-name>jdbc/reclaim</res-ref-name>
+        <res-type>javax.sql.DataSource</res-type>
+        <res-auth>Container</res-auth>
+    </resource-ref>
+    <!-- pages use UTF-8 -->
     <jsp-config>
         <jsp-property-group>
             <url-pattern>*.jsp</url-pattern>

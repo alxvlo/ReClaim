@@ -1,6 +1,6 @@
 # ReClaim Live Demo Script
 
-Written 2026-11-29. A 10-minute live demo of ReClaim on Escriva. It replaces three scripts that covered the same 10 minutes: `demo-script-no-ai.md` and `demo-script-ai.md` (2026-11-11) and `presentation-guide.md` (2026-11-10), now in `docs/archive/`. Everything you need on stage is in this document. Setup isn't: before you start, someone must have finished `docs/demo-setup.md` up to Step 6.
+Written 2026-11-29. A 10-minute live demo of ReClaim on Escriva. It replaces three scripts that covered the same 10 minutes: `demo-script-no-ai.md` and `demo-script-ai.md` (2026-11-11) and `presentation-guide.md` (2026-11-10), now removed (in git history). Everything you need on stage is in this document. Setup isn't: before you start, someone must have finished `docs/demo-setup.md` up to Step 6.
 
 **Which path.** Most scenes are the same with or without the AI. Where they differ, the script gives two versions:
 
@@ -8,6 +8,8 @@ Written 2026-11-29. A 10-minute live demo of ReClaim on Escriva. It replaces thr
 - **AI on** (only if the AI test in `docs/demo-setup.md` Step 4 passed **today**, or on the laptop copy, Plan B): show the AI live.
 
 Target 9:30, hard stop 10:00. Not yet rehearsed from this script.
+
+Updated 2026-11-30 after the instructor's feedback: the board lists open items only, and the admin only has Accounts, Activity log and Smart Match.
 
 ### Why the AI is off
 
@@ -35,7 +37,7 @@ The one sentence to remember, and to say if you ever lose your place:
 | :-- | :-- | :-- |
 | Chrome | **Student**: reports, searches, claims | Demo Student |
 | Chrome Incognito | **Staff**: the custody desk; checks items and claims | Demo Staff |
-| Edge | **Admin**: sees everything, decides nothing | Demo Admin |
+| Edge | **Admin**: accounts, activity log and AI status; no reports or claims | Demo Admin |
 
 The top right of every page says "Signed in as …". That's how you check which window you're in.
 
@@ -43,7 +45,7 @@ The top right of every page says "Signed in as …". That's how you check which 
 
 | Word | Meaning |
 | :-- | :-- |
-| Board | The home page: every report, newest first |
+| Board | The home page: every open report, newest first. Claimed and returned items are not on it |
 | No. 0123 | The report's number, like a tag on the item |
 | Custody desk | Where found items are kept: ACB 1.5, weekdays 8:00 am to 4:30 pm |
 | Verify | Staff confirm the item is physically at the desk. Claims can't be approved before this |
@@ -91,11 +93,11 @@ The top right of every page says "Signed in as …". That's how you check which 
 
 1. the first card's top line, e.g. "**FOUND** · No. 0124";
 2. the red dashed edge on a lost card, then the solid navy edge on a found card;
-3. the filter row (Lost and found, Any category, Any term, status);
+3. the filter row (Lost and found, Any category);
 4. the "Lost something? Describe it…" box at the top.
 
 **Say:**
-"This is the board: everything reported on campus, newest first. Each card says LOST or FOUND in words, not just a colour, and has a number, like the tag on an item at a lost-and-found desk. I can filter by lost or found, category and term. And up here is the search where you describe the item in your own words."
+"This is the board: every open report on campus, newest first. Once an item is claimed or returned it leaves the board, so what's here is still waiting for its owner. Each card says LOST or FOUND in words, not just a colour, and has a number, like the tag on an item at a lost-and-found desk. I can filter by lost or found and by category. And up here is the search where you describe the item in your own words."
 
 ### Scene 2. File a lost report (1:00, clock 2:15)
 
@@ -108,7 +110,7 @@ The top right of every page says "Signed in as …". That's how you check which 
    - Category: **Umbrellas**
    - Description: `black umbrella with a wooden handle, left on a library table`
    - Location: `Library, 2nd floor`
-   - Date and Academic term: leave them as they are.
+   - Date: leave it as it is (today).
 4. Point at the grey hint under Description, then click **File report**.
 
 **You should see:** the green box "Report filed." and the new report, with a **What happens next** card. With the AI off it has no Smart Match line.
@@ -150,7 +152,7 @@ Either way, point at **File it as a report** at the bottom: "If it's not here, o
 
 2. Show `ai-2-possible-matches.png`.
 
-   **Say:** "And this is Smart Match. When I filed my lost calculator, the AI compared it with every found report in the background and saved this suggestion: the silver calculator, with a confidence and a reason in plain words." Read the reason out loud. "Two important things: it only *suggests*, it never decides who owns anything. And only the owner, staff and admin see it."
+   **Say:** "And this is Smart Match. When I filed my lost calculator, the AI compared it with every found report in the background and saved this suggestion: the silver calculator, with a confidence and a reason in plain words." Read the reason out loud. "Two important things: it only *suggests*, it never decides who owns anything. And only the owner and staff see it."
 
 3. **Say:** "Without the AI, those two extras disappear, and everything else works the same, as you'll see now." Switch back to the browser.
 
@@ -164,7 +166,7 @@ Either way, point at **File it as a report** at the bottom: "If it's not here, o
 **You should see:** "silver calculator with a name written in marker on the back", a green FOUND badge, "AI confidence NN%", and a one-line reason.
 
 **Say:**
-"This is the report I filed when I lost my calculator. I didn't search for anything. Smart Match compared mine with every found report and saved this suggestion, with a confidence and a reason in plain words." Read the reason out loud. "Two important things: it only *suggests*, it never decides who owns anything. And only I, staff and admin see these suggestions. Other students don't." Then click the silver calculator suggestion and continue at Scene 5.
+"This is the report I filed when I lost my calculator. I didn't search for anything. Smart Match compared mine with every found report and saved this suggestion, with a confidence and a reason in plain words." Read the reason out loud. "Two important things: it only *suggests*, it never decides who owns anything. And only I and staff see these suggestions. Other students don't." Then click the silver calculator suggestion and continue at Scene 5.
 
 ### Scene 5. The found item and the custody rail (0:30, clock 4:45)
 
@@ -238,6 +240,8 @@ Either way, point at **File it as a report** at the bottom: "If it's not here, o
 **Say:**
 "Back as the student. My claim is approved, I can see the note, and it tells me where and when to pick it up."
 
+*Optional, 10 seconds:* click **Board**. The silver calculator is gone. **Say:** "And it has left the board, because the board only lists items still open. Claimed and returned items stay on their own pages."
+
 ### Scene 11. Returned (0:20, clock 8:05)
 
 **Window:** Staff. **Do:** open the item again (on the review page, click the item name) and click **Mark as returned** on the last step of the rail.
@@ -262,7 +266,7 @@ Either way, point at **File it as a report** at the bottom: "If it's not here, o
 The refused approval from Scene 7 isn't there, because nothing changed. Rows further down are from rehearsals.
 
 **Say:**
-"The admin sees every step we just took: what happened, who did it and when. Every change and its log entry are saved together, so there's never a change without a record. Nothing is deleted, either. Accounts are suspended, not erased, and removed reports keep their reason."
+"The admin doesn't touch reports or claims: lost and found is staff's work. The admin looks after accounts and reads this log, which shows every step we just took: what happened, who did it and when. Every change and its log entry are saved together, so there's never a change without a record. Nothing is deleted, either. Accounts are suspended, not erased, and removed reports keep their reason."
 
 ### Scene 13. Admin: the AI status (0:30, clock 9:20)
 
@@ -308,7 +312,7 @@ Keep talking. One sentence and move on beats fixing it live. If two scenes fail,
 | "Service unavailable" (503) | The database can't be reached | Plan B, or screenshots. |
 | "You already filed this report." | The umbrella wasn't reset after rehearsal | Change the name to `Black umbrella with wooden handle`, or skip to Scene 3. |
 | Claim form error about length | The explanation needs at least 20 characters | Paste the full sentence from Scene 6. |
-| No **Claim this item** button | Wrong window; or it's already claimed or returned from a rehearsal | Check the window. Otherwise use the screenshots for Scenes 6 to 11. |
+| No **Claim this item** button, or the silver calculator isn't on the Board or in Smart Search at all | Wrong window; or it's already claimed or returned from a rehearsal (those leave the Board and Smart Search) | Check the window. Otherwise use the screenshots for Scenes 6 to 11, and reset before the next run (`docs/demo-setup.md` Step 5). |
 | Red "Verify the item…" outside Scene 7 | Scene 8 was skipped | Do Scene 8, then Scene 9. |
 | No "Where to go" on My claims | The item is already returned, or not approved yet | "After pick-up the directions disappear, because there's nothing left to collect." |
 | A page looks frozen | Waiting for the server | Wait 5 seconds, press F5 once. Never press a button twice. |
@@ -329,8 +333,10 @@ Answer in one or two sentences. If you don't know: "Good question, I'll check an
 - **How do you stay inside the free limit?** One call every 6 seconds, a daily cap, a pause after "too many requests", and no call when a report hasn't changed.
 - **How good is it?** On 120 sample reports (30 true lost-and-found pairs plus 60 look-alikes), the right item was in the top 10 every time (100%), in the top 3 for 78% (the target was 90%, so we missed it), and every suggestion it kept was correct (47 of 47).
 - **Why is top-3 only 78%?** The right item was always in the shortlist of 10, but for 13 of 60 queries the ranking model wasn't confident enough to suggest anything. Real student wording and a better ranking prompt are the next step.
-- **Can a student see someone else's claim or matches?** No. Claims are visible to the claimant and staff; matches only to the report's owner, staff and admin.
+- **Can a student see someone else's claim or matches?** No. Claims are visible to the claimant and staff; matches only to the report's owner and staff.
 - **What stops someone claiming everything?** Each claim needs an explanation staff check against the real item, nothing is approved before the item is at the desk, and approving one claim rejects the others.
+- **What happens when several students claim the same item?** Each student can send one claim, with their own explanation. Staff open the claims one at a time and see the other claims on the same item next to it. Approving one marks the item claimed and rejects every other pending claim with the note "Another claim was approved." Nobody sees anyone else's explanation.
+- **Why can't the admin file reports or decide claims?** On purpose: lost and found is staff's work. The admin creates, edits and suspends accounts, reads the activity log and the AI status page, and gets "Not allowed" on everything else.
 - **What if two staff approve claims on the same item at once?** The database locks the item first, so the second one waits and then sees it's already claimed.
 - **Can a student make themselves admin?** No. Sign-ups are always students, and the role is read from the database on every click.
 - **Is anything deleted?** No. Accounts are suspended, reports are removed with a reason and kept, and every change is logged.

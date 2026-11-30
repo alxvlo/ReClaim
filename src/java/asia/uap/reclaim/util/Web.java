@@ -9,7 +9,7 @@ import java.sql.SQLException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** Small request helpers the servlets share. */
+/** small request helpers */
 public final class Web {
 
     private static final ItemReportDAO REPORTS = new ItemReportDAO();
@@ -24,7 +24,7 @@ public final class Web {
         return trim(req.getParameter(name));
     }
 
-    /** The id parameter, or 0 when missing or not a number. */
+    /** gets the id parameter, 0 if bad */
     public static int id(HttpServletRequest req, String name) {
         try {
             return Integer.parseInt(req.getParameter(name));
@@ -37,18 +37,18 @@ public final class Web {
         return (SessionUser) req.getSession().getAttribute("currentUser");
     }
 
-    /** The report as the signed-in user may see it, or null: a removed report is hidden from students (staff and admin still see it). */
+    /** gets a report the user may see, null if not */
     public static ItemReport item(Connection c, HttpServletRequest req, int id) throws SQLException {
         ItemReport r = REPORTS.findById(c, id);
         return r == null || (r.isRemoved() && user(req).isStudent()) ? null : r;
     }
 
-    /** One-shot green message, shown once by header.jsp. */
+    /** a green message shown once */
     public static void flash(HttpServletRequest req, String message) {
         req.getSession().setAttribute("flash", message);
     }
 
-    /** One-shot red message, shown once by header.jsp. */
+    /** a red message shown once */
     public static void flashError(HttpServletRequest req, String message) {
         req.getSession().setAttribute("flashError", message);
     }

@@ -7,12 +7,12 @@ import asia.uap.reclaim.model.ReportForm;
 import asia.uap.reclaim.model.SessionUser;
 import asia.uap.reclaim.service.SmartMatchService;
 import asia.uap.reclaim.util.Db;
+import asia.uap.reclaim.util.ManilaTime;
 import asia.uap.reclaim.util.RuleException;
 import asia.uap.reclaim.util.Web;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.LocalDate;
 import java.util.List;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -20,7 +20,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** File a new report, or edit your own while it is still OPEN. Administrators cannot file reports. */
+/** File a new report or edit your own. */
 @WebServlet({"/app/reports/new", "/app/reports/edit"})
 public class ReportFormServlet extends HttpServlet {
 
@@ -30,14 +30,10 @@ public class ReportFormServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         SessionUser me = Web.user(req);
-        if (me.isAdmin()) {
-            resp.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return;
-        }
         if (!isEdit(req)) {
-            // Smart Search's "File it as a report" passes what the student already typed.
+            // fill in what came from search
             showForm(req, resp, new ReportForm(req.getParameter("type"), "", "", Web.param(req, "description"), Web.param(req, "location"),
-                    Web.param(req, "dateLostFound"), ""), 0);
+                    Web.param(req, "dateLostFound")), 0);
             return;
         }
         ItemReport item;
@@ -56,19 +52,15 @@ public class ReportFormServlet extends HttpServlet {
             return;
         }
         showForm(req, resp, new ReportForm(item.getType().name(), item.getItemName(), item.getCategory(), item.getDescription(),
-                item.getLocation() == null ? "" : item.getLocation(), item.getDateLostFound().toString(), item.getTerm()), item.getId());
+                item.getLocation() == null ? "" : item.getLocation(), item.getDateLostFound().toString()), item.getId());
     }
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         SessionUser me = Web.user(req);
-        if (me.isAdmin()) {
-            resp.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return;
-        }
         ReportForm f = new ReportForm(req.getParameter("type"), Web.param(req, "itemName"), Web.param(req, "category"),
-                Web.param(req, "description"), Web.param(req, "location"), Web.param(req, "dateLostFound"), Web.param(req, "term"));
-        int id = isEdit(req) ? Web.id(req, "id") : 0;   // 0 = a new report
+                Web.param(req, "description"), Web.param(req, "location"), Web.param(req, "dateLostFound"));
+        int id = isEdit(req) ? Web.id(req, "id") : 0;   // 0 means new
         boolean isNew = id == 0;
         String location = f.getLocation().isEmpty() ? null : f.getLocation();
 
@@ -77,18 +69,18 @@ public class ReportFormServlet extends HttpServlet {
             Connection c = null;
             try {
                 c = Db.connect();
-                c.setAutoCommit(false);   // the report and its log row are saved together
-                // ponytail: check-then-insert, so two simultaneous identical submits could both pass. A unique key needs a date+name column set; add if it matters.
+                c.setAutoCommit(false);   // save the report and its log together
+                // ponytail: two identical submits at once could both pass
                 if (reports.existsDuplicate(c, me.getId(), f.getType(), f.getItemName(), f.getDate(), id)) {
                     throw new RuleException("You already filed this report.");
                 }
                 if (isNew) {
                     id = reports.insert(c, me.getId(), f.getType(), f.getItemName(), f.getCategory(), f.getDescription(),
-                            location, f.getDate(), f.getTerm());
+                            location, f.getDate());
                     log.insert(c, me.getId(), "REPORT_CREATED", "REPORT", id, f.getType() + ": " + f.getItemName());
                 } else {
-                    // Owner edit, only while OPEN: the rule is in the UPDATE's WHERE, so 0 rows means it was refused. The type cannot change.
-                    if (reports.update(c, id, me.getId(), f.getItemName(), f.getCategory(), f.getDescription(), location, f.getDate(), f.getTerm()) == 0) {
+                    // edit your own open report
+                    if (reports.update(c, id, me.getId(), f.getItemName(), f.getCategory(), f.getDescription(), location, f.getDate()) == 0) {
                         throw new RuleException("This report can no longer be edited.");
                     }
                     log.insert(c, me.getId(), "REPORT_UPDATED", "REPORT", id, f.getItemName());
@@ -109,7 +101,7 @@ public class ReportFormServlet extends HttpServlet {
             showForm(req, resp, f, isNew ? 0 : id);
             return;
         }
-        SmartMatchService.submit(id);   // after the commit; only enqueues. An unchanged text costs no embedding call.
+        SmartMatchService.submit(id);   // queue the match job
         Web.flash(req, isNew ? "Report filed." : "Report updated.");
         Web.redirect(req, resp, "/app/items/view?id=" + id);
     }
@@ -122,8 +114,7 @@ public class ReportFormServlet extends HttpServlet {
             throws ServletException, IOException {
         req.setAttribute("form", form);
         req.setAttribute("editId", editId);
-        req.setAttribute("today", LocalDate.now().toString());
-        req.setAttribute("defaultTerm", ReportForm.termFor(LocalDate.now()));
+        req.setAttribute("today", ManilaTime.today().toString());
         req.getRequestDispatcher("/WEB-INF/pages/report_form.jsp").forward(req, resp);
     }
 }

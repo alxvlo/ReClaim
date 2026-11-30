@@ -8,9 +8,9 @@ public class ItemReport {
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("MMM d, yyyy");
 
     private int id, reporterId;
-    private String reporterName, reporterFullName;   // "First L." for everyone, full name for staff and admin pages
+    private String reporterName, reporterFullName;   // short name or full name
     private ReportType type;
-    private String itemName, category, description, location, term, status, removeReason, flagReason;
+    private String itemName, category, description, location, status, removeReason, flagReason;
     private LocalDate dateLostFound;
     private boolean verified, flagged;
 
@@ -32,8 +32,6 @@ public class ItemReport {
     public void setDescription(String description) { this.description = description; }
     public String getLocation() { return location; }
     public void setLocation(String location) { this.location = location; }
-    public String getTerm() { return term; }
-    public void setTerm(String term) { this.term = term; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getRemoveReason() { return removeReason; }
@@ -48,9 +46,9 @@ public class ItemReport {
     public boolean isRemoved() { return "REMOVED".equals(status); }
     public void setFlagged(boolean flagged) { this.flagged = flagged; }
 
-    // fmt:formatDate cannot format java.time types
+    // formats dates for the page
     public String getDateDisplay() { return dateLostFound.format(DISPLAY); }
 
-    /** "0126": the board card's reference number. Not fmt:formatNumber, which pads only when the browser sends Accept-Language. */
+    /** the reference number, like "0126" */
     public String getRef() { return String.format("%04d", id); }
 }

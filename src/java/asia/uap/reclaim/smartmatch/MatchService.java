@@ -12,10 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
 
-/**
- * Stage 1 (embeddings, cosine on our side) -> Stage 2 (one ranking call) -> validation -> suggestions.
- * Every AI failure degrades instead of propagating: the report itself is already saved.
- */
+/** finds likely matches for a report */
 public final class MatchService {
     private static final Logger LOG = Logger.getLogger(MatchService.class.getName());
     public static final int SHORTLIST = 10, MIN_CONFIDENCE = 60;
@@ -24,16 +21,16 @@ public final class MatchService {
 
     public MatchService(GeminiClient ai) { this.ai = ai; }
 
-    /** The embedding of the text, or null when the call fails or the governor refuses it (the caller carries on without it). */
+    /** the vector for the text, or null if it fails */
     public float[] tryEmbed(String text) {
         try { return ai.embed(text); }
         catch (Exception e) { LOG.warning("embedding failed: " + e.getMessage()); return null; }
     }
 
-    /** vector is null when the embedding call failed or was refused; store the hash only together with a non-null vector. */
+    /** a vector and the hash of its text */
     public record Embedded(float[] vector, String hash) {}
 
-    /** No wasted calls: returns null (keep the stored vector, no request) when the canonical text hashes to storedHash. */
+    /** skips the call when the text has not changed */
     public Embedded refreshEmbedding(Report r, String storedHash) {
         String hash = sha256(r.canonicalText());
         return hash.equals(storedHash) ? null : new Embedded(tryEmbed(r.canonicalText()), hash);
@@ -44,14 +41,11 @@ public final class MatchService {
         catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 
-    /**
-     * @param candidates open reports of the OPPOSITE type (category is not a filter: finders and owners pick different ones)
-     * @param vectors    item id -> stored embedding from the same embedding model as the source
-     */
+    /** shortlists by similarity, then asks the AI to rank */
     public List<Suggestion> match(Report source, float[] sourceVec, List<Report> candidates, Map<Integer, float[]> vectors) {
-        if (sourceVec == null) return List.of();                        // no embedding: no suggestions, the panel stays empty
+        if (sourceVec == null) return List.of();                        // no vector, no suggestions
 
-        // Stage 1: the 10 closest candidates by cosine similarity. No network.
+        // shortlist the 10 closest
         List<Map.Entry<Report, Double>> scored = new ArrayList<>();
         for (Report c : candidates) {
             float[] v = vectors.get(c.id());
@@ -61,9 +55,9 @@ public final class MatchService {
         Map<Integer, Double> sim = new LinkedHashMap<>();
         List<Report> shortlist = new ArrayList<>();
         for (var e : scored.subList(0, Math.min(SHORTLIST, scored.size()))) { sim.put(e.getKey().id(), e.getValue()); shortlist.add(e.getKey()); }
-        if (shortlist.isEmpty()) return List.of();                      // nothing to rank: no call
+        if (shortlist.isEmpty()) return List.of();                      // nothing to rank
 
-        // Stage 2: one ranking call. If it fails, keep the 3 closest by similarity alone (no confidence, no reason).
+        // ask the AI to rank, else keep the 3 closest
         List<GeminiClient.Ranked> ranked;
         try { ranked = ai.rank(source, shortlist); }
         catch (Exception e) {
@@ -73,7 +67,7 @@ public final class MatchService {
             return fallback;
         }
 
-        // Validation: only ids WE put in the shortlist survive; no duplicates; below the threshold is dropped; confidence clamped.
+        // drop invented ids, duplicates and low scores
         List<Suggestion> out = new ArrayList<>();
         Set<Integer> seen = new HashSet<>();
         for (GeminiClient.Ranked r : ranked) {
@@ -87,7 +81,7 @@ public final class MatchService {
         return out;
     }
 
-    /** Both directions: every suggestion is also written onto the matched report (one row per pair and side, uq_pair). */
+    /** adds the reverse suggestion for each one */
     public static List<Suggestion> withReciprocals(List<Suggestion> s) {
         List<Suggestion> all = new ArrayList<>(s);
         for (Suggestion x : s) all.add(new Suggestion(x.matchedId(), x.sourceId(), x.similarity(), x.confidence(), x.reason()));

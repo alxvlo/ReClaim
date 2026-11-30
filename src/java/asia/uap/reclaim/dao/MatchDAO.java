@@ -12,13 +12,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Smart Match storage. Reports are read as {@link Report} (item attributes only): no user id, name or email is ever selected here,
- * so the PII boundary holds at the query, not just in the class.
- */
+/** stores Smart Match data, no user info is read here */
 public class MatchDAO {
 
-    /** One line of the match panel. */
+    /** one line of the match panel */
     public record Row(int itemId, String itemName, String type, String category, double similarity, Integer confidence, String reason) {
         public int getItemId() { return itemId; }
         public String getItemName() { return itemName; }
@@ -29,7 +26,7 @@ public class MatchDAO {
         public long getSimilarityPercent() { return Math.round(similarity * 100); }
     }
 
-    /** The report as the matcher sees it, or null if it is not OPEN (removed, claimed and returned reports are not matched). */
+    /** gets an open report, null if not open */
     public Report load(Connection c, int id) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT item_id, report_type, item_name, category, description, location FROM item_reports WHERE item_id = ? AND status = 'OPEN'")) {
@@ -38,7 +35,7 @@ public class MatchDAO {
         }
     }
 
-    /** The stored hash of the text last embedded with this model, or null if there is none. */
+    /** gets the stored text hash, null if none */
     public String storedHash(Connection c, int id, String model) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT embedding_hash FROM item_reports WHERE item_id = ? AND embedding_model = ? AND embedding IS NOT NULL")) {
@@ -69,15 +66,14 @@ public class MatchDAO {
     }
 
     /**
-     * OPEN reports of the opposite type that carry a vector from the same model; their vectors go into {@code vectorsOut}.
-     * Category is not a filter: finders and owners pick different categories.
-     * ponytail: newest 500 only; an indexed prefilter (date window, FULLTEXT) if the board ever outgrows that.
+     * gets open reports of the other type that have a vector
+     * ponytail: newest 500 only
      */
     public List<Report> candidates(Connection c, Report source, String model, Map<Integer, float[]> vectorsOut) throws SQLException {
         return candidates(c, source, model, null, vectorsOut);
     }
 
-    /** As above; a non-null {@code around} (Smart Search's "when") keeps only reports dated within 14 days of it. */
+    /** same, but only reports near the date */
     public List<Report> candidates(Connection c, Report source, String model, LocalDate around, Map<Integer, float[]> vectorsOut)
             throws SQLException {
         String opposite = "LOST".equals(source.type()) ? "FOUND" : "LOST";
@@ -105,7 +101,7 @@ public class MatchDAO {
         return out;
     }
 
-    /** One row per ordered pair (uq_pair): a re-run updates it instead of adding another. */
+    /** saves a match, updates it if it exists */
     public void upsert(Connection c, List<Suggestion> list) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(
                 "INSERT INTO match_suggestions (source_item_id, matched_item_id, similarity, confidence, reason) VALUES (?, ?, ?, ?, ?) "
@@ -123,7 +119,7 @@ public class MatchDAO {
         }
     }
 
-    /** The panel: matches that are still OPEN, best first (AI confidence, then similarity). */
+    /** gets the open matches, best first */
     public List<Row> forItem(Connection c, int id) throws SQLException {
         List<Row> out = new ArrayList<>();
         try (PreparedStatement ps = c.prepareStatement(
