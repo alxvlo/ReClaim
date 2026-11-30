@@ -40,6 +40,22 @@ The password is also kept out of the log on purpose. Tomcat prints its Java opti
 
 ---
 
+## What we did, in plain words (the whole story)
+
+This is how ReClaim got onto the Sandbox, in the order it happened. The clicks for each part are in Steps A to H below.
+
+1. **We got a free space on Red Hat's cloud.** Red Hat gives students a "Developer Sandbox": a small slice of a big shared computer, free for 30 days. We made a free account (a phone code, no card) and pressed **Try it** on the OpenShift card. That opened the control panel, called the **console**, with one empty **project** already made for us. A project is just a folder that keeps all our parts together.
+2. **We put the database in first.** ReClaim needs MySQL to remember accounts, reports and claims. OpenShift has a ready-made MySQL in its catalog. We chose the one with permanent storage, so the data survives restarts, named it `mysql`, and named the database `reclaim`. OpenShift made the database user and passwords by itself and locked them in a **Secret**, which is a locked box for passwords. Nobody typed them and nobody has to see them.
+3. **We made the tables.** A new database is empty. We opened a terminal inside the database's **pod** (a pod is one running copy of a program) and ran our two SQL files. `schema.sql` builds the five tables. `seed.sql` adds the three demo accounts and four sample reports.
+4. **We told OpenShift where our code is.** In **Import from Git** we gave the GitHub address and the branch. OpenShift downloaded the code, read our `Dockerfile` (a recipe: start from Tomcat, add the MySQL driver, compile ReClaim, copy the settings) and built a ready-to-run package called an **image**. That took about a minute. We had to change three wrong defaults on the way: use the Dockerfile (not "Builder Image"), use a plain Deployment (not "Serverless"), and name it `reclaim`. OpenShift also made the public https address, called a **route**, with the padlock switched on.
+5. **We connected the app to the database.** At first the app stopped on purpose, because it had no database settings. Its log said `DB_HOST is not set`, which is the message we wrote for exactly that case. We gave it four settings: the database's address (`mysql`), and the database name, user and password, all taken from that same Secret so the password is never copied by hand. The app restarted and worked. (We paused the app first, because while it was crashing the console kept wiping the form.)
+6. **We checked it from the outside.** We opened the public address from a laptop: the login page came up over https, plain `http://` jumped to `https://`, all three demo accounts logged in, a student was blocked from staff pages (403), and the app's log held no password.
+7. **The AI goes in the same way.** The Gemini key goes in a second Secret, `reclaim-ai`, and the app receives it as the setting `GEMINI_API_KEY`. When the app starts it writes its own AI settings file from that key. The admin page then says "Smart Match is on". This is Step H.
+
+Words you will hear: **console** (the control panel), **project** (the folder), **pod** (one running program), **deployment** (the thing that keeps the pod running), **image** (the built package), **route** (the public address), **secret** (the locked box for passwords), **build** (turning our code into the image).
+
+---
+
 ## What the console looks like (read this once)
 
 This is the newer console. It has **no Developer view and no "+Add" page**. Where things are:
@@ -203,7 +219,7 @@ Skip `db/seed-demo.sql`. Its 120 reports come without the AI's numbers, so Smart
 
 ## Step G. Open it and check it works (5 min)
 
-The address is in the toast from Step E, and in **Topology**: click the `reclaim` circle and look in the **Routes** box. If the address starts with `http://`, the route isn't secure. Open **Networking**, **Routes**, `reclaim`, **Actions**, **Edit Route**, tick **Secure Route**, choose TLS termination **Edge** and insecure traffic **Redirect**, and save. *(unverified: the route came out secure by default, so this was not needed)*
+The address is in the green toast from Step E. To find it again: Workloads, **Topology**, click the `reclaim` circle, and in the panel on the right stay on the **Resources** tab and scroll to **Routes**. The **Location** line is the address; the little arrow-box icon beside it opens it and the copy icon copies it. (The circle itself also has a small arrow-box icon in its top-right corner that opens the same address. **Networking**, **Routes** lists it too.) If the address starts with `http://`, the route isn't secure. Open **Networking**, **Routes**, `reclaim`, **Actions**, **Edit Route**, tick **Secure Route**, choose TLS termination **Edge** and insecure traffic **Redirect**, and save. *(unverified: the route came out secure by default, so this was not needed)*
 
 Open the address and check:
 
