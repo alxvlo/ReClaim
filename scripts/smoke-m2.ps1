@@ -206,6 +206,10 @@ Check "OS8 docs/openshift-setup.md has a before-the-defense check that no circle
     ($osGuideText -match '(?im)^#+ .*before the defen[sc]e' -and $osGuideText -match '(?i)scale') "no pre-defense check for idled pods"
 Check "OS9 docs/openshift-setup.md covers a private repo: a read-only GitHub token as a Source Secret, and the branch to build" `
     ($osGuideText -match 'Source Secret' -and $osGuideText -match '(?i)fine-grained' -and $osGuideText -match 'feat/openshift-deploy' -and $osGuideText -notmatch '(?i)must be \*\*public\*\*') "the guide still assumes a public repo, or names no branch"
+Check "OS10 the image builds smartmatch.properties from GEMINI_API_KEY and never echoes the key" `
+    ($dockerText -match '(?m)^COPY\s+smartmatch\.properties\.example\s' -and $setenvText -match 'GEMINI_API_KEY' -and $setenvText -match '(?m)\}\s*>\s*"?\$\{?CATALINA_BASE[^\r\n]*smartmatch\.properties"?\s*$' -and $setenvText -notmatch '(?m)echo[^\r\n]*GEMINI_API_KEY') "no GEMINI_API_KEY handling, or the key could be echoed"
+Check "OS11 docs/openshift-setup.md puts the AI key in a secret called reclaim-ai, read as GEMINI_API_KEY" `
+    ($osGuideText -match 'GEMINI_API_KEY' -and $osGuideText -match 'reclaim-ai' -and $osGuideText -notmatch 'mountPath') "the guide still uses the old file-mount way, or does not name GEMINI_API_KEY"
 # E7: the demo data
 $seedFile = Join-Path $root "db\seed-demo.sql"
 $seedText = if (Test-Path $seedFile) { Get-Content $seedFile -Raw } else { "" }

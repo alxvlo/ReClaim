@@ -12,9 +12,11 @@ RUN javac -encoding UTF-8 --release 17 \
     -d /usr/local/tomcat/webapps/ROOT/WEB-INF/classes $(find /build/src -name '*.java') \
  && rm -rf /build
 
-# 3. The database settings, read from OpenShift environment variables
+# 3. The database settings, read from OpenShift environment variables. The AI settings template is copied in too:
+#    setenv.sh turns it into conf/smartmatch.properties when a GEMINI_API_KEY is set (no key: Smart Match stays off).
 COPY openshift/context.xml /usr/local/tomcat/conf/context.xml
 COPY openshift/setenv.sh /usr/local/tomcat/bin/setenv.sh
+COPY smartmatch.properties.example /usr/local/tomcat/conf/smartmatch.properties.example
 
 # 4. OpenShift runs the container as a random user in group 0, so let group 0 write
 RUN chgrp -R 0 /usr/local/tomcat && chmod -R g=u /usr/local/tomcat

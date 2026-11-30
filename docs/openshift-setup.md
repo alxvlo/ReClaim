@@ -222,28 +222,19 @@ Write down the address. That is what you give the panel.
 
 ---
 
-## Step H. Turn on Smart Match (optional)
+## Step H. Turn on Smart Match, the AI (10 min)
 
-Skip this unless you want the AI on the Sandbox.
+Skip this if you don't want the AI on the Sandbox. The site works the same without it, only without the "Possible matches" panel.
 
-1. Get a **new** Gemini key from Google AI Studio, only for this site. Revoke it after grading. (Same idea as the Escriva key in `docs/demo-setup.md`: don't reuse your laptop key.)
-2. Create a secret: Workloads, **Secrets**, **Create**, **Key/value secret**. Name it `reclaim-ai`. Key `smartmatch.properties`. Value: the contents of `smartmatch.properties.example` with your key in `apiKey`. *(unverified)*
-3. Mount it where the app looks for it: open the `reclaim` deployment's **YAML** tab and add *(unverified)*:
+**How it works, in one line.** The AI key goes in an OpenShift secret, the app reads it as the setting `GEMINI_API_KEY`, and at start-up the app writes its own AI settings file from that key (`openshift/setenv.sh`). The key is never in the code, the image or the log.
 
-   ```yaml
-   # under spec.template.spec.containers[0]:
-   volumeMounts:
-     - name: ai
-       mountPath: /usr/local/tomcat/conf/smartmatch.properties
-       subPath: smartmatch.properties
-   # under spec.template.spec:
-   volumes:
-     - name: ai
-       secret:
-         secretName: reclaim-ai
-   ```
+1. **Get a Gemini key** from Google AI Studio (`aistudio.google.com`, **Get API key**). Best is a **new** key only for this site, and revoke it after grading (same idea as the Escriva key in `docs/demo-setup.md`: don't reuse your laptop key). Keep it to yourself: paste it only into the form in step 2, never into chat or a document.
+2. **Make the secret.** In the left menu: Workloads, **Secrets**, **Create**, **Key/value secret**. Secret name `reclaim-ai`. Key `GEMINI_API_KEY`. Value: paste your key. Click **Create**.
+3. **Give the app the key.** Workloads, **Deployments**, `reclaim`, **Environment** tab. Click **Add from ConfigMap or Secret**. Name `GEMINI_API_KEY`, resource `reclaim-ai`, key `GEMINI_API_KEY`. Scroll down and **Save**. The app restarts by itself.
+4. **Check.** Log in as `admin@reclaim.test`, open the **Smart Match** page (address `/admin/smartmatch`). You should see a green box: "Smart Match is on. Embeddings: ... Ranking: ...". (Red or yellow with "no AI key is configured" means step 3 didn't take: check the names.)
+5. **Let the AI read the sample reports.** The four sample reports have no AI numbers yet. Log in as `staff@reclaim.test`, open each report and press **Find matches again**. Wait about 10 seconds per report (the app spaces AI calls 6 seconds apart on purpose, to stay inside the free limit), then reload. Matching reports now show a "Possible matches" panel to their owner, staff and admin.
 
-4. Save. The app restarts. The AI works only for reports filed after this point; there are no saved AI numbers for older ones.
+If you set the secret up **after** the app was built from an older branch, start a new build first (Builds, `reclaim`, **Actions**, **Start build**), because the code that reads `GEMINI_API_KEY` is part of the image.
 
 ---
 

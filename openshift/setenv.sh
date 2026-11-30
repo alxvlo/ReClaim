@@ -14,6 +14,13 @@ DB_PORT="${DB_PORT:-3306}"
 DB_NAME="${DB_NAME:-reclaim}"
 export DB_PORT DB_NAME
 
+# Smart Match (optional). If GEMINI_API_KEY is set, build conf/smartmatch.properties from the image's copy of
+# smartmatch.properties.example plus the key. The key is only ever written into that file, never printed.
+# Without the variable no file is made, and Smart Match stays off.
+if [ -n "$GEMINI_API_KEY" ]; then
+    { grep -v '^apiKey=' "${CATALINA_BASE:-/usr/local/tomcat}/conf/smartmatch.properties.example"; printf 'apiKey=%s\n' "$GEMINI_API_KEY"; } > "${CATALINA_BASE:-/usr/local/tomcat}/conf/smartmatch.properties"
+fi
+
 # The environment property source makes ${...} in context.xml read environment variables.
 # The container runs in UTC, so user.timezone makes the site use Manila time (report dates, the date check).
 CATALINA_OPTS="$CATALINA_OPTS -Dorg.apache.tomcat.util.digester.PROPERTY_SOURCE=org.apache.tomcat.util.digester.EnvironmentPropertySource -Duser.timezone=Asia/Manila"
