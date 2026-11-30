@@ -18,7 +18,7 @@ public class UserDAO {
 
     private static final String COLS = "user_id, email, first_name, last_name, password_hash, role, is_active, created_at";
 
-    /** @return false if the email is already registered (the email column is case-insensitive and unique) */
+    /** @return false if the email is already registered (the column is unique and case-insensitive) */
     public boolean insert(Connection c, User user) throws SQLException {
         String sql = "INSERT INTO users (email, first_name, last_name, password_hash, role) VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -66,7 +66,7 @@ public class UserDAO {
         }
     }
 
-    /** q matches name or email; role and active ("1" or "0") are exact filters; blank means no filter. */
+    /** q matches name or email. role and active ("1" or "0") must match exactly. Blank means no filter. */
     public Page<User> search(Connection c, String q, String role, String active, TableParams t) throws SQLException {
         StringBuilder where = new StringBuilder(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();

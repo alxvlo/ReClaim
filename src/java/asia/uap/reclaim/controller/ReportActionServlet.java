@@ -54,11 +54,11 @@ public class ReportActionServlet extends HttpServlet {
         try {
             if (reason.length() < 5 || reason.length() > 255) throw new RuleException("Give a reason of 5 to 255 characters.");
             c = Db.connect();
-            c.setAutoCommit(false);   // the change and its log row are saved together
+            c.setAutoCommit(false);   // the change and its log row go in together
             ItemReport r = reports.findById(c, id);
             if (r == null || r.isRemoved()) throw new RuleException("Report not found.");
             if (delete) {
-                // Soft delete. The owner may remove an OPEN report; staff and admin may remove any report.
+                // Soft delete. The owner can remove an OPEN report. Staff and admin can remove any report.
                 boolean owner = r.getReporterId() == me.getId() && "OPEN".equals(r.getStatus());
                 if (!owner && me.isStudent()) throw new RuleException("You cannot remove this report.");
                 reports.remove(c, id, reason);

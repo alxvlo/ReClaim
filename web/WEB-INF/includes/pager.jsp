@@ -1,4 +1,4 @@
-<%-- Needs ${pg} (a Page) and ${base} (path + filters, ending in ? or &). The including page declares the c taglib. --%>
+<%-- Needs ${pg} (a Page) and ${base} (path plus filters, ending in ? or &). The including page declares the c taglib. --%>
 <c:if test="${pg.pages > 1}">
     <c:set var="pgTail" value="&sort=${param.sort}&dir=${param.dir}"/>
     <nav aria-label="Pages">

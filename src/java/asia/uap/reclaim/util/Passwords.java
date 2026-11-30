@@ -26,7 +26,7 @@ public final class Passwords {
         try {
             String[] parts = stored.split(":");
             int iterations = Integer.parseInt(parts[0]);
-            // The hash can arrive in a client cookie, so its cost factor is not trusted: a forged huge one would pin a thread.
+            // Don't trust the cost factor in the stored hash. A forged huge one would tie up a thread.
             if (iterations < 1 || iterations > ITER) return false;
             Base64.Decoder b64 = Base64.getDecoder();
             byte[] expected = b64.decode(parts[2]);

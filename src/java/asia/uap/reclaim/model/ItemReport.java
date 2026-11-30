@@ -8,7 +8,7 @@ public class ItemReport {
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("MMM d, yyyy");
 
     private int id, reporterId;
-    private String reporterName, reporterFullName;   // "First L." for everyone, full name for staff and admin pages
+    private String reporterName, reporterFullName;   // "First L." for everyone; full name on staff and admin pages
     private ReportType type;
     private String itemName, category, description, location, term, status, removeReason, flagReason;
     private LocalDate dateLostFound;
@@ -48,9 +48,9 @@ public class ItemReport {
     public boolean isRemoved() { return "REMOVED".equals(status); }
     public void setFlagged(boolean flagged) { this.flagged = flagged; }
 
-    // fmt:formatDate cannot format java.time types
+    // fmt:formatDate can't format java.time types
     public String getDateDisplay() { return dateLostFound.format(DISPLAY); }
 
-    /** "0126": the board card's reference number. Not fmt:formatNumber, which pads only when the browser sends Accept-Language. */
+    /** "0126": the board card's reference number. Not fmt:formatNumber, which only pads when the browser sends Accept-Language. */
     public String getRef() { return String.format("%04d", id); }
 }

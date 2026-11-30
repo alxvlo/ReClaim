@@ -9,7 +9,7 @@ import java.sql.SQLException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** Small request helpers the servlets share. */
+/** Small request helpers shared by the servlets. */
 public final class Web {
 
     private static final ItemReportDAO REPORTS = new ItemReportDAO();
@@ -37,18 +37,18 @@ public final class Web {
         return (SessionUser) req.getSession().getAttribute("currentUser");
     }
 
-    /** The report as the signed-in user may see it, or null: a removed report is hidden from students (staff and admin still see it). */
+    /** The report as the signed-in user may see it, or null. Removed reports are hidden from students but not from staff and admin. */
     public static ItemReport item(Connection c, HttpServletRequest req, int id) throws SQLException {
         ItemReport r = REPORTS.findById(c, id);
         return r == null || (r.isRemoved() && user(req).isStudent()) ? null : r;
     }
 
-    /** One-shot green message, shown once by header.jsp. */
+    /** Green message, shown once by header.jsp. */
     public static void flash(HttpServletRequest req, String message) {
         req.getSession().setAttribute("flash", message);
     }
 
-    /** One-shot red message, shown once by header.jsp. */
+    /** Red message, shown once by header.jsp. */
     public static void flashError(HttpServletRequest req, String message) {
         req.getSession().setAttribute("flashError", message);
     }

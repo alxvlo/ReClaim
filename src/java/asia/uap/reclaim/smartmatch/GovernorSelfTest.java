@@ -10,12 +10,12 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Final criteria F2 to F6 (spec 2026-11-08-m2-final-design.md): the call governor and the "no wasted calls" rules,
- * measured at a fake OpenAI-compatible server, so the numbers are what a real provider would see. No key needed.
- * Run: pwsh scripts\selftest-smartmatch.ps1
+ * Final criteria F2 to F6 (spec 2026-11-08-m2-final-design.md): the call governor and the no-wasted-calls rules.
+ * They are measured at a fake OpenAI-compatible server, so the numbers are what a real provider would see. No key needed.
+ * Run: pwsh scripts/selftest-smartmatch.ps1
  */
 public final class GovernorSelfTest {
-    static final List<Long> arrivals = Collections.synchronizedList(new ArrayList<>());   // nanoTime of every request
+    static final List<Long> arrivals = Collections.synchronizedList(new ArrayList<>());   // nanoTime of each request
     static final AtomicInteger embedHits = new AtomicInteger(), chatHits = new AtomicInteger();
     static volatile boolean limitNext;                                                    // next request answers 429, Retry-After: 2
     static int passed, failed;
@@ -34,8 +34,8 @@ public final class GovernorSelfTest {
         float[] sv = {1f, 0f};
 
         // F2: 20 calls requested at once reach the server no faster than one per call.delay.ms.
-        // One ungoverned warm-up call first: the first request pays ~100 ms of connection set-up, which would
-        // shrink the first arrival gap and say nothing about the governor (seen in a probe: gaps 99, 201, 200, 200, ...).
+        // One ungoverned warm-up call first. The first request pays ~100 ms of connection set-up, which would shrink the
+        // first gap and tell us nothing about the governor (a probe showed gaps of 99, 201, 200, 200 ms ...).
         ai(base, new AiGovernor(0, 1000, 0)).embed("warm-up");
         reset();
         long delay = 200;
@@ -51,7 +51,7 @@ public final class GovernorSelfTest {
         check("F2 20 calls at once: all 20 arrive, none closer than " + delay + " ms (min gap " + minGapMs + " ms)",
               t.size() == 20 && minGapMs >= delay - 20);
 
-        // F3: with daily.cap=3 the fourth call makes no network request and takes the fallback path.
+        // F3: with daily.cap=3 the fourth call makes no request and falls back.
         reset();
         AiGovernor g3 = new AiGovernor(10, 3, 0);
         MatchService s3 = new MatchService(ai(base, g3));
@@ -62,7 +62,7 @@ public final class GovernorSelfTest {
         check("F3 and the refused call takes the similarity-only path",
               out3.size() == 1 && out3.get(0).confidence() == null && out3.get(0).matchedId() == 2);
 
-        // F4: after a 429 with Retry-After: 2, calls inside the next 2 seconds make no request; the call after does.
+        // F4: after a 429 with Retry-After: 2, calls in the next 2 seconds make no request. The one after that does.
         reset();
         AiGovernor g4 = new AiGovernor(10, 1000, 60_000);
         MatchService s4 = new MatchService(ai(base, g4));
@@ -79,7 +79,7 @@ public final class GovernorSelfTest {
               afterLimit == 1 && duringCool == 1);
         check("F4 and the call after the cool-down goes through", embedHits.get() == 2 && after != null);
 
-        // F5: an edit that leaves the canonical text unchanged makes zero embedding calls; changing the description makes one.
+        // F5: an edit that leaves the canonical text unchanged makes no embedding call. Changing the description makes one.
         reset();
         AiGovernor g5 = new AiGovernor(10, 1000, 0);
         MatchService s5 = new MatchService(ai(base, g5));
@@ -94,7 +94,7 @@ public final class GovernorSelfTest {
         check("F5 changed description: exactly one more call, new hash",
               embedHits.get() == 2 && changed != null && changed.vector() != null && !changed.hash().equals(first.hash()));
 
-        // F6: no candidates of the opposite type means zero ranking calls (and a candidate without a vector is no candidate).
+        // F6: no candidates of the opposite type means no ranking call. A candidate without a vector doesn't count.
         reset();
         AiGovernor g6 = new AiGovernor(10, 1000, 0);
         MatchService s6 = new MatchService(ai(base, g6));

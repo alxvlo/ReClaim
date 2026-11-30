@@ -5,10 +5,10 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A report as typed. Fields arrive trimmed; validate() is the only place the rules live. */
+/** A report as typed. Fields arrive trimmed. All the rules are in validate(). */
 public class ReportForm {
 
-    // Categories used in smartmatch-poc/data, so seed data lines up later
+    // Same categories as smartmatch-poc/data, so the seed data lines up
     private static final List<String> CATEGORIES = List.of("Electronics", "Bottles", "Keys", "Accessories", "IDs",
             "Umbrellas", "Wallets", "Clothing", "Books", "School supplies", "Food containers", "Bags", "Jewelry", "Others");
 
@@ -24,7 +24,7 @@ public class ReportForm {
     private final LocalDate date;
     private final String term;
 
-    /** A blank term is filled in from the date (Aug to Dec = Term 1, Jan to Apr = Term 2, May to Jul = Term 3). */
+    /** A blank term is filled in from the date: Aug to Dec is Term 1, Jan to Apr is Term 2, May to Jul is Term 3. */
     public ReportForm(String type, String itemName, String category, String description, String location,
                       String dateLostFound, String term) {
         this.type = ReportType.parse(type);
@@ -43,7 +43,7 @@ public class ReportForm {
         this.term = term.isEmpty() && parsed != null ? termFor(parsed) : term;
     }
 
-    /** The academic term a date falls in, in the same "2026-2027 Term 1" form the list uses. */
+    /** The academic term a date falls in, written like the list does ("2026-2027 Term 1"). */
     public static String termFor(LocalDate d) {
         int m = d.getMonthValue();
         int startYear = m >= 8 ? d.getYear() : d.getYear() - 1;

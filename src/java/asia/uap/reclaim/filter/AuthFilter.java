@@ -23,8 +23,8 @@ import javax.servlet.http.HttpSession;
 
 /**
  * One filter for every request, in this order: UTF-8, CSRF token (every POST), login (/app, /staff, /admin), role by URL prefix
- * (/staff = STAFF, /admin = ADMIN). The role and suspension state are re-read from the database on every request, so a role change
- * or a suspension takes effect immediately. A database failure anywhere below (an SQLException) becomes a 503 page.
+ * (/staff = STAFF, /admin = ADMIN). Role and suspension are re-read from the database on each request, so a role change or
+ * a suspension takes effect at once. A database failure anywhere below (an SQLException) becomes a 503 page.
  */
 @WebFilter("/*")
 public class AuthFilter implements Filter {
@@ -45,12 +45,12 @@ public class AuthFilter implements Filter {
         } catch (SQLException e) {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         } catch (ServletException e) {
-            if (!causedByDb(e)) throw e;   // a servlet wraps an SQLException in a ServletException
+            if (!causedByDb(e)) throw e;   // servlets wrap an SQLException in a ServletException
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
     }
 
-    /** @return false when the filter has already answered (redirect or error) */
+    /** @return false if the filter already answered (redirect or error) */
     private boolean allowed(HttpServletRequest request, HttpServletResponse response, String path) throws IOException, SQLException {
         HttpSession session = request.getSession();
         if (session.getAttribute("csrf") == null) {

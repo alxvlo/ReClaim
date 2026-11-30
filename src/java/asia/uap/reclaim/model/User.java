@@ -37,7 +37,7 @@ public class User {
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public String getCreatedDisplay() { return createdAt == null ? "" : createdAt.format(DISPLAY); }
 
-    /** "First L.": what other users see. Cut by code point so an initial outside the BMP is not split. */
+    /** "First L.", which is what other users see. Cut by code point so an initial outside the BMP isn't split. */
     public String getShortName() {
         return firstName + " " + lastName.substring(0, lastName.offsetByCodePoints(0, 1)) + ".";
     }

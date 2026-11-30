@@ -1,6 +1,6 @@
 package asia.uap.reclaim.model;
 
-/** What the session keeps about the logged-in user: never the password hash. AuthFilter re-reads the role from the DB on every request. */
+/** What the session holds about the logged-in user. Never the password hash. AuthFilter re-reads the role from the database on every request. */
 public class SessionUser implements java.io.Serializable {
 
     private final int id;
@@ -26,6 +26,6 @@ public class SessionUser implements java.io.Serializable {
     public boolean isStaff() { return "STAFF".equals(role); }
     public boolean isAdmin() { return "ADMIN".equals(role); }
 
-    /** "STUDENT" becomes "Student" */
+    /** "STUDENT" becomes "Student". */
     public String getRoleLabel() { return role.charAt(0) + role.substring(1).toLowerCase(); }
 }

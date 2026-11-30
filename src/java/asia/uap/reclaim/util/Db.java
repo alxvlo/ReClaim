@@ -7,25 +7,25 @@ import javax.naming.NamingException;
 import javax.sql.DataSource;
 
 /**
- * Connections from the Tomcat connection pool jdbc/reclaim (the course's database-pooling sample; the pool is set up in Tomcat's
- * conf/context.xml by scripts/configure-tomcat.ps1, so no password is in the code).
+ * Connections from the Tomcat pool jdbc/reclaim, as in the course's database-pooling sample. The pool is defined in Tomcat's
+ * conf/context.xml by scripts/configure-tomcat.ps1, so no password lives in the code.
  *
- * A change is written the way the course's bobbit PostThread does it:
+ * A write follows the course's bobbit PostThread:
  * <pre>
  * Connection c = null;
  * try {
  *     c = Db.connect();
- *     c.setAutoCommit(false);   // don't save yet: the change and its activity-log row are saved together
+ *     c.setAutoCommit(false);   // hold off saving: the change and its activity-log row go in together
  *     ...
  *     c.commit();               // save both
  * } catch (SQLException e) {
  *     Db.rollback(c);           // something failed: undo both
  *     throw new ServletException(e);
  * } finally {
- *     Db.close(c);              // give the connection back to the pool
+ *     Db.close(c);              // back to the pool
  * }
  * </pre>
- * A read uses try-with-resources, which closes the connection by itself: {@code try (Connection c = Db.connect()) { ... }}.
+ * A read just uses try-with-resources: {@code try (Connection c = Db.connect()) { ... }}.
  */
 public final class Db {
 
@@ -33,7 +33,7 @@ public final class Db {
 
     private Db() {}
 
-    /** A connection from the pool. Close it when done. A missing pool is reported as an SQLException, like a database that is down. */
+    /** A connection from the pool. Close it when done. A missing pool throws SQLException, the same as a database that is down. */
     public static Connection connect() throws SQLException {
         try {
             if (pool == null) pool = (DataSource) new InitialContext().lookup("java:comp/env/jdbc/reclaim");
@@ -43,7 +43,7 @@ public final class Db {
         }
     }
 
-    /** Undoes everything since setAutoCommit(false). Does nothing when the connection never opened. */
+    /** Undoes everything since setAutoCommit(false). Safe to call with null. */
     public static void rollback(Connection c) {
         try {
             if (c != null) c.rollback();
@@ -52,7 +52,7 @@ public final class Db {
         }
     }
 
-    /** Gives the connection back to the pool. Does nothing when it never opened. */
+    /** Returns the connection to the pool. Safe to call with null. */
     public static void close(Connection c) {
         try {
             if (c != null) c.close();

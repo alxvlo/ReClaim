@@ -24,7 +24,7 @@ public class Page<T> {
     public boolean isHasPrev() { return page > 1; }
     public boolean isHasNext() { return page < getPages(); }
 
-    /** Page 1, the current page and two either side, the last page; 0 marks a gap ("..."). At most 9 entries however many pages. */
+    /** Page 1, the current page and two on each side, and the last page. 0 marks a gap ("..."). Never more than 9 entries. */
     public List<Integer> getPageNumbers() {
         List<Integer> n = new ArrayList<>();
         int last = getPages();

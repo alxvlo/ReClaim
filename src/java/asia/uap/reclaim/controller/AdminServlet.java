@@ -24,8 +24,8 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 /**
- * Admin portal: accounts (create, edit, suspend), a read-only claims list and the activity log. AuthFilter keeps /admin/* to ADMIN.
- * Accounts are never deleted. Each change and its activity-log row are saved together (setAutoCommit(false) ... commit), or not at all.
+ * Admin portal: accounts (create, edit, suspend), a read-only claims list and the activity log. AuthFilter limits /admin/* to ADMIN.
+ * Accounts are never deleted. Each change and its activity-log row are saved together (commit) or not at all.
  */
 @WebServlet({"/admin/accounts", "/admin/accounts/new", "/admin/accounts/edit", "/admin/accounts/toggle", "/admin/claims", "/admin/logs"})
 public class AdminServlet extends HttpServlet {
@@ -119,11 +119,11 @@ public class AdminServlet extends HttpServlet {
         errors.addAll(isNew ? form.validate() : RegisterForm.nameErrors(first, last));
         if (!ROLES.contains(role)) errors.add("Choose a role.");
         if (errors.isEmpty()) {
-            String hash = isNew ? Passwords.hash(form.getPassword()) : null; // slow by design: done before the connection is taken
+            String hash = isNew ? Passwords.hash(form.getPassword()) : null; // slow on purpose, so do it before taking a connection
             Connection c = null;
             try {
                 c = Db.connect();
-                c.setAutoCommit(false);   // the account change and its log row are saved together
+                c.setAutoCommit(false);   // the account change and its log row go in together
                 if (isNew) {
                     User u = new User(form.getEmail(), form.getFirstName(), form.getLastName(), hash, role);
                     if (!users.insert(c, u)) throw new RuleException("That email is already registered.");
@@ -164,7 +164,7 @@ public class AdminServlet extends HttpServlet {
         req.getRequestDispatcher("/WEB-INF/pages/account_form.jsp").forward(req, resp);
     }
 
-    /** Suspends an active account or reactivates a suspended one, with its log row. An admin cannot suspend themselves. */
+    /** Suspends an active account or reactivates a suspended one, and logs it. An admin can't suspend themselves. */
     private void toggle(HttpServletRequest req, SessionUser me, int id) throws ServletException {
         Connection c = null;
         try {

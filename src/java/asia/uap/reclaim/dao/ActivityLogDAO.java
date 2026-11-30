@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The audit trail. insert() takes the caller's connection, so the log row commits or rolls back with the change it describes. */
+/** The audit trail. insert() uses the caller's connection, so the log row commits or rolls back with the change it records. */
 public class ActivityLogDAO {
 
     public void insert(Connection c, Integer actorId, String action, String entityType, int entityId, String details)
@@ -27,7 +27,7 @@ public class ActivityLogDAO {
         }
     }
 
-    /** q matches the actor's name or the details; action and entityType are exact filters; blank means no filter. */
+    /** q matches the actor's name or the details. action and entityType must match exactly. Blank means no filter. */
     public Page<LogEntry> search(Connection c, String q, String action, String entityType, TableParams t) throws SQLException {
         StringBuilder where = new StringBuilder(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();

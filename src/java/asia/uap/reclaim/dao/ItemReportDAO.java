@@ -13,7 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Item reports in MySQL. Reports are never deleted: "removing" one sets status REMOVED with a reason. */
+/** Item reports in MySQL. Reports are never deleted. "Removing" one sets status REMOVED and a reason. */
 public class ItemReportDAO {
 
     private static final String COLS = "r.item_id, r.reporter_id, r.report_type, r.item_name, r.category, r.description, r.location, "
@@ -21,15 +21,15 @@ public class ItemReportDAO {
             + "CONCAT(u.first_name, ' ', LEFT(u.last_name, 1), '.') AS short_name, CONCAT(u.first_name, ' ', u.last_name) AS full_name";
     private static final String FROM = " FROM item_reports r JOIN users u ON u.user_id = r.reporter_id";
 
-    /** What the board and the staff and admin lists filter on. Blank text means no filter. */
+    /** What the board and the staff and admin lists filter on. Blank means no filter. */
     public static class Query {
         public String q = "", category = "", status = "", term = "";
         public ReportType type;
         public int reporterId;          // 0 = anyone
         public boolean includeRemoved;  // staff and admin only
         public boolean flaggedOnly;
-        public boolean anyWord;         // Smart Search fallback: any word may match, best match first
-        public LocalDate around;        // null = any date, else within 14 days either side
+        public boolean anyWord;         // Smart Search fallback: any one word can match, best first
+        public LocalDate around;        // null = any date, otherwise within 14 days either way
     }
 
     public int insert(Connection c, int reporterId, ReportType type, String name, String category, String description,
@@ -62,7 +62,7 @@ public class ItemReportDAO {
         }
     }
 
-    /** Locks the item row until the transaction ends. Only the columns the claim rules and the log line need. */
+    /** Locks the item row until the transaction ends. Loads only the columns the claim rules and the log line need. */
     public ItemReport findForUpdate(Connection c, int id) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT item_id, reporter_id, report_type, item_name, status, is_verified FROM item_reports WHERE item_id = ? FOR UPDATE")) {
@@ -99,7 +99,7 @@ public class ItemReportDAO {
         }
     }
 
-    /** Same reporter, type and date, item name equal ignoring case (the column collation), not counting removed reports. */
+    /** Finds a duplicate: same reporter, type, date and item name (case-insensitive by collation). Removed reports don't count. */
     public boolean existsDuplicate(Connection c, int reporterId, ReportType type, String name, LocalDate date, int exceptId)
             throws SQLException {
         String sql = "SELECT 1 FROM item_reports WHERE reporter_id = ? AND report_type = ? AND item_name = ? "
@@ -135,8 +135,8 @@ public class ItemReportDAO {
     }
 
     /**
-     * Keyword search uses the FULLTEXT index (every word must start a word in the name, description or location).
-     * Words under 3 characters are below InnoDB's index minimum, so a query containing one falls back to LIKE.
+     * Keyword search uses the FULLTEXT index: every word must start a word in the name, description or location.
+     * InnoDB doesn't index words under 3 characters, so a query containing one falls back to LIKE.
      */
     public Page<ItemReport> search(Connection c, Query f, TableParams t) throws SQLException {
         StringBuilder where = new StringBuilder(" WHERE 1 = 1");
@@ -154,10 +154,10 @@ public class ItemReportDAO {
             args.add(java.sql.Date.valueOf(f.around.plusDays(14)));
         }
         String[] words = f.q.replaceAll("[^\\p{L}\\p{N}]+", " ").trim().split(" ");
-        String relevance = null;   // anyWord: the boolean query, which also orders the rows
+        String relevance = null;   // anyWord: the boolean query, which also sorts the rows
         if (f.anyWord) {
             StringBuilder any = new StringBuilder();
-            for (String w : words) if (w.length() >= 3) any.append(w).append("* ");   // shorter words are not indexed
+            for (String w : words) if (w.length() >= 3) any.append(w).append("* ");   // shorter words aren't indexed
             if (any.length() > 0) {
                 relevance = any.toString().trim();
                 where.append(" AND MATCH(r.item_name, r.description, r.location) AGAINST (? IN BOOLEAN MODE)");

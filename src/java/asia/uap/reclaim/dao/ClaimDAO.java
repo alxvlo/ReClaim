@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Claims in MySQL. A cancelled claim is deleted (proposal lifecycle); approved and rejected ones are kept. */
+/** Claims in MySQL. A cancelled claim is deleted (per the proposal's lifecycle). Approved and rejected ones are kept. */
 public class ClaimDAO {
 
     private static final String SELECT = "SELECT cl.claim_id, cl.item_id, r.item_name, r.status AS item_status, r.is_verified, "
@@ -50,7 +50,7 @@ public class ClaimDAO {
         }
     }
 
-    /** Plain read, used to learn which item to lock first. @return 0 if there is no such claim */
+    /** Plain read to find which item to lock first. @return 0 if there is no such claim */
     public int itemIdOf(Connection c, int claimId) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("SELECT item_id FROM claims WHERE claim_id = ?")) {
             ps.setInt(1, claimId);
@@ -60,7 +60,7 @@ public class ClaimDAO {
         }
     }
 
-    /** Locks the claim row. Always called after the item row is locked. */
+    /** Locks the claim row. Call it only after the item row is locked. */
     public Claim findForUpdate(Connection c, int id) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("SELECT claim_id, item_id, claimant_id, status FROM claims WHERE claim_id = ? FOR UPDATE")) {
             ps.setInt(1, id);
@@ -104,7 +104,7 @@ public class ClaimDAO {
         return ids;
     }
 
-    /** claimantId 0 = anyone; status blank = any; q matches the item name or the claimant's name. */
+    /** claimantId 0 means anyone and a blank status means any. q matches the item name or the claimant's name. */
     public Page<Claim> search(Connection c, int claimantId, String status, String q, TableParams t) throws SQLException {
         StringBuilder where = new StringBuilder(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();

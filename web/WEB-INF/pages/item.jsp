@@ -1,7 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <c:set var="title" value="${item.itemName}"/>
-<%-- Read before header.jsp shows and removes the one-shot flash: true only on the first view after filing (spec U5). --%>
+<%-- Read this before header.jsp shows and removes the flash. True only on the first view after filing (spec U5). --%>
 <c:set var="justFiled" value="${sessionScope.flash == 'Report filed.'}"/>
 <%@ include file="../includes/header.jsp" %>
 <p><a href="${ctx}/app/board">&larr; Back to board</a></p>

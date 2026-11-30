@@ -61,7 +61,7 @@
 <c:choose>
     <c:when test="${empty pg.items}">
         <p class="text-muted">No reports match your search.</p>
-        <%-- Never a dead end: carry the words into a report or a Smart Search. Someone browsing lost reports has found something. --%>
+        <%-- No dead end: carry the search words into a new report or a Smart Search. Someone browsing lost reports has found something. --%>
         <c:if test="${not empty q and role != 'ADMIN'}">
             <c:set var="mine" value="${type == 'LOST' ? 'FOUND' : 'LOST'}"/>
             <c:url var="fileUrl" value="/app/reports/new"><c:param name="type" value="${mine}"/><c:param name="description" value="${q}"/></c:url>

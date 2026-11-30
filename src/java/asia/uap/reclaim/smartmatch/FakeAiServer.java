@@ -12,9 +12,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.*;
 
 /**
- * A fake OpenAI-compatible server for the smoke script (F7, F9 to F13): no key, no network, deterministic.
- * Embeddings are hashed bag-of-words, so reports that share words are close. Ranking returns the first (most similar) candidate.
- * Control: GET /mode?m=ok|xss|401   GET /stats -> "embed=N chat=M"   Every request body is appended to the log file.
+ * A fake OpenAI-compatible server for the smoke script (F7, F9 to F13). No key, no network, same answers every time.
+ * Embeddings are hashed bags of words, so reports that share words end up close. Ranking returns the first (most similar) candidate.
+ * Control: GET /mode?m=ok|xss|401   GET /stats -> "embed=N chat=M". Every request body is appended to the log file.
  * Run: java -cp classes;gson.jar asia.uap.reclaim.smartmatch.FakeAiServer <port> <logfile>
  */
 public final class FakeAiServer {

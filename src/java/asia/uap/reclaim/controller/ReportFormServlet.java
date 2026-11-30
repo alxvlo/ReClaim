@@ -20,7 +20,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** File a new report, or edit your own while it is still OPEN. Administrators cannot file reports. */
+/** File a new report, or edit your own while it's still OPEN. Admins can't file reports. */
 @WebServlet({"/app/reports/new", "/app/reports/edit"})
 public class ReportFormServlet extends HttpServlet {
 
@@ -35,7 +35,7 @@ public class ReportFormServlet extends HttpServlet {
             return;
         }
         if (!isEdit(req)) {
-            // Smart Search's "File it as a report" passes what the student already typed.
+            // Smart Search's "File it as a report" passes along what the student already typed.
             showForm(req, resp, new ReportForm(req.getParameter("type"), "", "", Web.param(req, "description"), Web.param(req, "location"),
                     Web.param(req, "dateLostFound"), ""), 0);
             return;
@@ -68,7 +68,7 @@ public class ReportFormServlet extends HttpServlet {
         }
         ReportForm f = new ReportForm(req.getParameter("type"), Web.param(req, "itemName"), Web.param(req, "category"),
                 Web.param(req, "description"), Web.param(req, "location"), Web.param(req, "dateLostFound"), Web.param(req, "term"));
-        int id = isEdit(req) ? Web.id(req, "id") : 0;   // 0 = a new report
+        int id = isEdit(req) ? Web.id(req, "id") : 0;   // 0 means a new report
         boolean isNew = id == 0;
         String location = f.getLocation().isEmpty() ? null : f.getLocation();
 
@@ -77,8 +77,8 @@ public class ReportFormServlet extends HttpServlet {
             Connection c = null;
             try {
                 c = Db.connect();
-                c.setAutoCommit(false);   // the report and its log row are saved together
-                // ponytail: check-then-insert, so two simultaneous identical submits could both pass. A unique key needs a date+name column set; add if it matters.
+                c.setAutoCommit(false);   // the report and its log row go in together
+                // ponytail: check, then insert, so two identical submits at the same moment could both pass. Fixing it needs a unique key over reporter, type, date and name. Add if it matters.
                 if (reports.existsDuplicate(c, me.getId(), f.getType(), f.getItemName(), f.getDate(), id)) {
                     throw new RuleException("You already filed this report.");
                 }
@@ -87,7 +87,7 @@ public class ReportFormServlet extends HttpServlet {
                             location, f.getDate(), f.getTerm());
                     log.insert(c, me.getId(), "REPORT_CREATED", "REPORT", id, f.getType() + ": " + f.getItemName());
                 } else {
-                    // Owner edit, only while OPEN: the rule is in the UPDATE's WHERE, so 0 rows means it was refused. The type cannot change.
+                    // Owner edit, only while OPEN. The rule is in the UPDATE's WHERE, so 0 rows means refused. The type can't change.
                     if (reports.update(c, id, me.getId(), f.getItemName(), f.getCategory(), f.getDescription(), location, f.getDate(), f.getTerm()) == 0) {
                         throw new RuleException("This report can no longer be edited.");
                     }
@@ -109,7 +109,7 @@ public class ReportFormServlet extends HttpServlet {
             showForm(req, resp, f, isNew ? 0 : id);
             return;
         }
-        SmartMatchService.submit(id);   // after the commit; only enqueues. An unchanged text costs no embedding call.
+        SmartMatchService.submit(id);   // after the commit. Only queues; unchanged text costs no embedding call.
         Web.flash(req, isNew ? "Report filed." : "Report updated.");
         Web.redirect(req, resp, "/app/items/view?id=" + id);
     }

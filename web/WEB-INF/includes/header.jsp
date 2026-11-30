@@ -1,4 +1,4 @@
-<%-- Included by every view. The including page declares the page directive, the c taglib and ${title}. --%>
+<%-- Included by every view. The including page must declare the page directive, the c taglib and ${title}. --%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11,7 +11,7 @@
 <body>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="role" value="${sessionScope.currentUser.role}"/>
-<%-- The servlet path the request came in on (pages are forwarded to), so the current tab can be marked. --%>
+<%-- The servlet path of the original request (pages are forwarded to), used to highlight the current tab. --%>
 <c:set var="here" value="${requestScope['javax.servlet.forward.servlet_path']}"/>
 <nav class="navbar navbar-expand-lg navbar-dark navbar-reclaim mb-4">
     <div class="container">
@@ -64,7 +64,7 @@
 </nav>
 <main class="container">
 <c:if test="${not empty sessionScope.flash}">
-    <%-- Already "show" so the message is readable even if the Bootstrap script fails to load; footer.jsp starts the auto-hide timer (no animation, so it does not blink in). --%>
+    <%-- Already "show", so the message is readable even if the Bootstrap script fails to load. footer.jsp starts the auto-hide timer. No animation, so it doesn't blink in. --%>
     <div class="toast-container position-fixed top-0 end-0 mt-5 p-3">
         <div class="toast show text-bg-success border-0" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="4000">
             <div class="d-flex">

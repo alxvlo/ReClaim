@@ -9,8 +9,8 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 /**
- * Smart Match status for admins, read-only: model names, calls used today against the cap, cool-down and the queue (no key is
- * ever shown). There is no POST, so a POST is 405. AuthFilter keeps /admin/* to ADMIN.
+ * Read-only Smart Match status for admins: model names, calls used today against the cap, cool-down and the queue. The key
+ * is never shown. There's no POST, so a POST gets 405. AuthFilter limits /admin/* to ADMIN.
  */
 @WebServlet("/admin/smartmatch")
 public class SmartMatchAdminServlet extends HttpServlet {

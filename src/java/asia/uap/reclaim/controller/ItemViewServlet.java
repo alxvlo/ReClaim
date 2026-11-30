@@ -17,7 +17,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** The item page. The servlet decides which buttons apply; each POST handler checks the same rules again. */
+/** The item page. The servlet picks which buttons apply, and each POST handler checks the same rules again. */
 @WebServlet("/app/items/view")
 public class ItemViewServlet extends HttpServlet {
 

@@ -15,7 +15,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** The match panel on its own (an HTML fragment). Owner, staff and admin only: a student never sees another student's suggestions. */
+/** The match panel on its own, as an HTML fragment. Owner, staff and admin only, so students never see each other's suggestions. */
 @WebServlet("/app/matches")
 public class MatchesServlet extends HttpServlet {
 

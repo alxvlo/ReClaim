@@ -23,9 +23,9 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 /**
- * Staff work: the report list (also read-only for admin at /admin/reports), verify, mark returned, clear flags, the claims queue,
- * the side-by-side review and the decision. AuthFilter keeps /staff/* to STAFF, so an admin can never reach a button here.
- * Each change and its activity-log row are saved together (setAutoCommit(false) ... commit), or not at all (rollback).
+ * Staff work: the report list (read-only for admin at /admin/reports), verify, mark returned, clear flags, the claims queue,
+ * the side-by-side review and the decision. AuthFilter limits /staff/* to STAFF, so an admin never reaches a button here.
+ * Each change and its activity-log row are saved together (commit) or not at all (rollback).
  */
 @WebServlet({"/staff/reports", "/admin/reports", "/staff/reports/verify", "/staff/reports/status", "/staff/reports/unflag",
         "/staff/reports/rematch", "/staff/claims", "/staff/claims/review", "/staff/claims/decide"})
@@ -46,7 +46,7 @@ public class StaffServlet extends HttpServlet {
         try (Connection c = Db.connect()) {
             if (path.endsWith("/reports")) {
                 ItemReportDAO.Query q = new ItemReportDAO.Query();
-                q.includeRemoved = true; // staff and admin see removed reports; students never do
+                q.includeRemoved = true; // staff and admin see removed reports, students don't
                 q.q = Web.param(req, "q");
                 q.type = ReportType.parse(req.getParameter("type"));
                 q.status = Web.param(req, "status");
@@ -93,16 +93,16 @@ public class StaffServlet extends HttpServlet {
         String path = req.getServletPath();
         String back = "/app/items/view?id=" + id;
         if (path.equals("/staff/reports/rematch")) {
-            SmartMatchService.submit(id);   // queued; the result shows on the item page when the worker gets to it
+            SmartMatchService.submit(id);   // only queued; the result appears on the item page when the worker gets to it
             Web.flash(req, "Looking for matches. Refresh in a few seconds.");
             Web.redirect(req, resp, back);
             return;
         }
-        String done;   // the green message, shown only after the commit
+        String done;   // success message, flashed only after the commit
         Connection c = null;
         try {
             c = Db.connect();
-            c.setAutoCommit(false);   // the change and its log row are saved together
+            c.setAutoCommit(false);   // the change and its log row go in together
             switch (path) {
                 case "/staff/reports/verify": {
                     boolean verify = !"unverify".equals(req.getParameter("action"));
@@ -114,7 +114,7 @@ public class StaffServlet extends HttpServlet {
                     done = verify ? "Marked as verified at the custody desk." : "Verification removed.";
                     break;
                 }
-                case "/staff/reports/status": {   // CLAIMED to RETURNED: the item was handed over
+                case "/staff/reports/status": {   // CLAIMED to RETURNED once the item is handed over
                     ItemReport r = reports.findForUpdate(c, id);
                     if (r == null || !"CLAIMED".equals(r.getStatus())) throw new RuleException("Only a claimed item can be marked returned.");
                     reports.setStatus(c, id, "RETURNED");
@@ -141,8 +141,8 @@ public class StaffServlet extends HttpServlet {
                         log.insert(c, me.getId(), "CLAIM_REJECTED", "CLAIM", id, "item " + item.getItemName());
                         done = "Claim rejected.";
                     } else {
-                        // Approve: the item must be verified and OPEN; the claim becomes APPROVED, the item CLAIMED, and every
-                        // other pending claim on it REJECTED, all in this one transaction.
+                        // Approve: the item must be verified and OPEN. The claim becomes APPROVED, the item CLAIMED and
+                        // every other pending claim on it REJECTED, all in this one transaction.
                         if (!item.isVerified()) throw new RuleException("Verify the item is at the custody desk before approving.");
                         if (!"OPEN".equals(item.getStatus())) throw new RuleException("The item is already " + item.getStatus() + ".");
                         claims.decide(c, id, "APPROVED", me.getId(), note);
@@ -175,8 +175,9 @@ public class StaffServlet extends HttpServlet {
     }
 
     /**
-     * Locks the claim's item row, then the claim row (SELECT ... FOR UPDATE), so two staff members deciding claims on the same item
-     * queue up instead of deadlocking. The claim must still be PENDING once both are locked. Returns the locked item.
+     * Locks the claim's item row, then the claim row (SELECT ... FOR UPDATE). Always in that order, so two staff deciding
+     * claims on the same item wait for each other instead of deadlocking. The claim must still be PENDING after both locks.
+     * Returns the locked item.
      */
     private ItemReport lockItemThenClaim(Connection c, int claimId) throws SQLException {
         int itemId = claims.itemIdOf(c, claimId);

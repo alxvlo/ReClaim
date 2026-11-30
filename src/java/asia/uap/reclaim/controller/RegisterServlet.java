@@ -37,12 +37,12 @@ public class RegisterServlet extends HttpServlet {
         List<String> errors = form.validate();
         User user = null;
         if (errors.isEmpty()) {
-            String hash = Passwords.hash(form.getPassword()); // slow by design: done before the connection is taken
+            String hash = Passwords.hash(form.getPassword()); // slow on purpose, so do it before taking a connection
             User u = new User(form.getEmail(), form.getFirstName(), form.getLastName(), hash, "STUDENT"); // sign-ups are always students
             Connection c = null;
             try {
                 c = Db.connect();
-                c.setAutoCommit(false);   // the account and its log row are saved together
+                c.setAutoCommit(false);   // the account and its log row go in together
                 if (!users.insert(c, u)) throw new RuleException("That email is already registered.");
                 log.insert(c, u.getId(), "USER_REGISTERED", "USER", u.getId(), u.getEmail() + " as STUDENT");
                 c.commit();

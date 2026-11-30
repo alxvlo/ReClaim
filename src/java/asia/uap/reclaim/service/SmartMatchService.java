@@ -32,11 +32,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 /**
- * Smart Match as a background job. Filing or editing a report only enqueues its id; ONE worker thread does the embedding,
- * the shortlist and the ranking, so the request never waits on the AI. The queue holds 50 jobs; a full queue drops the job
- * (the report is already saved, and staff can press "Find matches again"). No AI model runs here: calls go out through
- * {@link GeminiClient} and {@link AiGovernor} to a remote API configured in {@code <tomcat>\conf\smartmatch.properties}. Without a
- * usable key everything else works and the match panel is simply absent.
+ * Runs Smart Match in the background. Filing or editing a report only queues its id. One worker thread does the
+ * embedding, shortlist and ranking, so a request never waits on the AI. If the queue (50 jobs) is full the job is
+ * dropped; the report is already saved and staff can press "Find matches again". Calls go to a remote API through
+ * {@link GeminiClient} and {@link AiGovernor}, set up in {@code <tomcat>\conf\smartmatch.properties}. With no usable
+ * key everything else still works, just without the match panel.
  */
 public final class SmartMatchService {
     private static final Logger LOG = Logger.getLogger(SmartMatchService.class.getName());
@@ -45,7 +45,7 @@ public final class SmartMatchService {
     private static final AtomicInteger DROPPED = new AtomicInteger(), DONE = new AtomicInteger(), FAILED = new AtomicInteger();
     private static volatile int highWater;
 
-    // ponytail: one daemon worker per JVM; a second worker only if the free-tier spacing allows more than one call per few seconds.
+    // ponytail: one daemon worker. Add a second only if the free-tier spacing allows more than one call every few seconds.
     private static final ThreadPoolExecutor WORKER = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(50),
             r -> { Thread t = new Thread(r, "smartmatch-worker"); t.setDaemon(true); return t; },
@@ -58,13 +58,13 @@ public final class SmartMatchService {
 
     private SmartMatchService() {}
 
-    /** The config file is re-read when its modification time changes, so a key can be added or removed without a restart. */
+    /** Re-reads the config file when its modification time changes, so a key can change without a restart. */
     private static Config config() {
         Path f = Path.of(System.getProperty("catalina.base", "."), "conf", "smartmatch.properties");
         long stamp;
         try { stamp = Files.exists(f) ? Files.getLastModifiedTime(f).toMillis() : -1; } catch (IOException e) { stamp = -1; }
         synchronized (LOCK) {
-            if (stamp != configStamp) { config = load(f, stamp); configStamp = stamp; }   // editing the file resets the governor's counters
+            if (stamp != configStamp) { config = load(f, stamp); configStamp = stamp; }   // any edit to the file resets the governor's counters
             return config;
         }
     }
@@ -82,7 +82,7 @@ public final class SmartMatchService {
 
     public static boolean enabled() { return config() != null; }
 
-    /** Queues a match for this report. Never blocks, never throws; does nothing when no key is configured. */
+    /** Queues a match for this report. Never blocks or throws. Does nothing without a key. */
     public static void submit(int itemId) {
         Config cfg = config();
         if (cfg == null) return;
@@ -90,8 +90,8 @@ public final class SmartMatchService {
         highWater = Math.max(highWater, WORKER.getQueue().size());
     }
 
-    /** The job: read the report, embed it (AI call), save the embedding and read the candidates, rank them (AI call), save suggestions.
-     *  No database connection is held while the AI is called. */
+    /** The job: load the report, embed it, save the embedding and load candidates, rank them, save suggestions.
+     *  No database connection is open during an AI call. */
     private static void run(int id, Config cfg) {
         String model = cfg.ai().embedModelId();
         try {
@@ -100,12 +100,12 @@ public final class SmartMatchService {
             String hash = null;
             try (Connection c = Db.connect()) {
                 report = DAO.load(c, id);
-                if (report == null) return;                                               // not OPEN any more: nothing to match
+                if (report == null) return;                                               // no longer OPEN, nothing to match
                 vector = DAO.storedVector(c, id, model);
                 if (vector != null) hash = DAO.storedHash(c, id, model);
             }
             MatchService.Embedded e = cfg.svc().refreshEmbedding(report, hash);          // null = text unchanged, keep the stored vector
-            if (e != null && e.vector() == null) return;                                  // embedding failed or refused: report stays unmatched
+            if (e != null && e.vector() == null) return;                                  // embedding failed or was refused
             if (e != null) vector = e.vector();
             Map<Integer, float[]> vectors = new HashMap<>();
             List<Report> candidates;
@@ -126,7 +126,7 @@ public final class SmartMatchService {
         }
     }
 
-    // ---- Smart Search (/app/search): a student describes an item, one embedding call, cosine against the stored vectors. ----
+    // ---- Smart Search (/app/search): one embedding call for the description, then cosine against the stored vectors ----
 
     /** One result: an OPEN report and how close it is (cosine, 0 to 100). */
     public record Hit(ItemReport item, long percent) {
@@ -134,15 +134,15 @@ public final class SmartMatchService {
         public long getPercent() { return percent; }
     }
 
-    // ponytail: in-memory LRU of 200 query vectors (lost on restart); enough for repeat searches and page refreshes.
+    // ponytail: in-memory LRU of 200 query vectors, lost on restart. Enough for repeat searches and refreshes.
     private static final ItemReportDAO ITEMS = new ItemReportDAO();
     private static final Map<String, float[]> QUERY_VECTORS = Collections.synchronizedMap(new LinkedHashMap<>(16, .75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, float[]> e) { return size() > 200; }
     });
 
     /**
-     * Step 1: the embedding of what the student typed, or null when the AI was not used (off, below search.reserve, refused or
-     * failed), so the caller shows keyword matches instead. A repeated text costs no call.
+     * Step 1: embeds what the student typed. Returns null when the AI wasn't used (off, under search.reserve, refused or
+     * failed), and the caller falls back to keyword matches. The same text twice costs one call.
      */
     public static float[] embedSearch(String description, String where) {
         Config cfg = config();
@@ -151,7 +151,7 @@ public final class SmartMatchService {
         String key = cfg.ai().embedModelId() + '\n' + text;
         float[] vector = QUERY_VECTORS.get(key);
         if (vector == null) {
-            if (cfg.gov().dailyCap() - cfg.gov().used() <= cfg.searchReserve()) return null;   // keep the rest for new reports
+            if (cfg.gov().dailyCap() - cfg.gov().used() <= cfg.searchReserve()) return null;   // save the rest for new reports
             vector = cfg.svc().tryEmbed(text);
             if (vector == null) return null;
             QUERY_VECTORS.put(key, vector);
@@ -159,12 +159,12 @@ public final class SmartMatchService {
         return vector;
     }
 
-    /** Step 2: the 10 OPEN reports of the opposite type closest to that embedding, best first (cosine similarity, no AI call). */
+    /** Step 2: the 10 closest OPEN reports of the opposite type, best first. Plain cosine, no AI call. */
     public static List<Hit> closest(Connection c, String type, float[] vector, LocalDate around) throws SQLException {
         Config cfg = config();
         if (cfg == null) return List.of();
         Map<Integer, float[]> vectors = new HashMap<>();
-        Report searcher = new Report(0, type, "", "", "", "");   // candidates() wants the searcher's type; id 0 excludes nothing
+        Report searcher = new Report(0, type, "", "", "", "");   // candidates() needs a type; id 0 excludes nothing
         Map<Integer, Double> score = new HashMap<>();
         for (Report r : DAO.candidates(c, searcher, cfg.ai().embedModelId(), around, vectors)) score.put(r.id(), Vectors.cosine(vector, vectors.get(r.id())));
         List<Integer> best = score.keySet().stream().sorted((a, b) -> Double.compare(score.get(b), score.get(a))).limit(10).toList();
@@ -176,12 +176,12 @@ public final class SmartMatchService {
         return out;
     }
 
-    /** The owner and staff or admin may see an item's suggestions; no other student. */
+    /** Only the owner, staff and admin can see an item's suggestions. */
     public static boolean canSee(SessionUser viewer, ItemReport item) {
         return item.getReporterId() == viewer.getId() || !viewer.isStudent();
     }
 
-    /** For /admin/smartmatch. Never includes a key. */
+    /** Numbers for /admin/smartmatch. Never includes the key. */
     public record Status(boolean enabled, String embedModel, String rankModel, int callsToday, int dailyCap, long coolSeconds,
                          int queued, int queueHighWater, int dropped, int done, int failed) {
         public boolean isEnabled() { return enabled; }

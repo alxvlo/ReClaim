@@ -43,7 +43,7 @@ public class LoginServlet extends HttpServlet {
         if (user == null || !Passwords.verify(password, user.getPasswordHash())) {
             error = "Invalid email or password."; // same message for unknown email and wrong password
         } else if (!user.isActive()) {
-            error = "This account is suspended. Contact an administrator."; // only shown once the password was right
+            error = "This account is suspended. Contact an administrator."; // only shown after a correct password
         }
         if (error != null) {
             req.setAttribute("error", error);
@@ -58,7 +58,7 @@ public class LoginServlet extends HttpServlet {
 
     static void logIn(HttpServletRequest req, User user) {
         req.getSession();
-        req.changeSessionId(); // prevents session fixation; the CSRF token stays with the session
+        req.changeSessionId(); // stops session fixation; the CSRF token stays with the session
         req.getSession().setAttribute("currentUser", new SessionUser(user));
     }
 }

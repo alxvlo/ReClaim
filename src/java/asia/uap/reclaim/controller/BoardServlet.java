@@ -16,7 +16,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** The board: removed reports never show here, not even to staff (they have their own list). */
+/** The board. Removed reports never show here, even to staff (they have their own list). */
 @WebServlet("/app/board")
 public class BoardServlet extends HttpServlet {
 
@@ -44,7 +44,7 @@ public class BoardServlet extends HttpServlet {
         req.setAttribute("category", q.category);
         req.setAttribute("status", q.status);
         req.setAttribute("term", q.term);
-        req.setAttribute("form", new ReportForm("", "", "", "", "", "", "")); // supplies the category and term lists
+        req.setAttribute("form", new ReportForm("", "", "", "", "", "", "")); // only here for its category and term lists
         req.getRequestDispatcher("/WEB-INF/pages/board.jsp").forward(req, resp);
     }
 }

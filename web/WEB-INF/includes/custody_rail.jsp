@@ -1,6 +1,6 @@
-<%-- Custody rail for a FOUND item (spec U2, U3), included by item.jsp. Steps follow the rules: the desk check comes
-     before a claim can be approved (ClaimService.approve). Each action sits on the step it completes.
-     No text here may say "Verified at": smoke M2-18 checks that phrase is gone after an unverify. --%>
+<%-- Custody rail for a FOUND item (spec U2, U3), included by item.jsp. The steps follow the rules: the desk check
+     comes before a claim can be approved (StaffServlet). Each action sits on the step it completes.
+     Never write "Verified at" here. Smoke M2-18 checks that the phrase is gone after an unverify. --%>
 <c:if test="${item.type == 'FOUND' and item.status != 'REMOVED'}">
 <c:set var="step" value="${item.status == 'RETURNED' ? 4 : item.status == 'CLAIMED' ? 3 : item.verified ? 2 : 1}"/>
 <section class="card mt-3" aria-label="Where this item is">

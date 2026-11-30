@@ -6,7 +6,7 @@ import java.util.Map;
 import javax.servlet.http.HttpServletRequest;
 
 /**
- * page / sort / dir / size from the query string. Sort keys are looked up in a whitelist so the request never reaches the SQL text.
+ * page, sort, dir and size from the query string. Sort keys are looked up in a whitelist, so request text never ends up in the SQL.
  */
 public final class TableParams {
 
@@ -22,10 +22,10 @@ public final class TableParams {
         this.asc = asc;
     }
 
-    /** @param columns sort key to SQL column expression; defSort must be one of the keys */
+    /** @param columns sort key to SQL column expression. defSort must be one of the keys. */
     public static TableParams of(HttpServletRequest req, Map<String, String> columns, String defSort, boolean defAsc) {
         String asked = req.getParameter("sort");
-        boolean sorted = asked != null && columns.containsKey(asked); // Map.of rejects a null key
+        boolean sorted = asked != null && columns.containsKey(asked); // Map.of throws on a null key
         String sort = sorted ? asked : defSort;
         boolean asc = sorted && req.getParameter("dir") != null ? !"desc".equals(req.getParameter("dir")) : defAsc;
         return new TableParams(clamp(req.getParameter("page"), 1, 100000, 1), clamp(req.getParameter("size"), 1, 100, 10),
@@ -47,7 +47,7 @@ public final class TableParams {
     public String getDir() { return asc ? "asc" : "desc"; }
     public String getOrderBy() { return " ORDER BY " + column + (asc ? " ASC" : " DESC"); }
 
-    /** The current path plus the named filters that are set, ending in "?" or "&" so a JSP can append sort/page. */
+    /** The current path plus whichever named filters are set, ending in "?" or "&" so a JSP can append sort and page. */
     public static String base(HttpServletRequest req, String... filters) {
         StringBuilder b = new StringBuilder(req.getContextPath() + req.getServletPath() + "?");
         for (String f : filters) {
